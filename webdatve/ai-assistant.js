@@ -1,4 +1,4 @@
-const AI_API_URL = "http://localhost:3000/api/ai/chat";
+const AI_API_URL = "/api/ai/chat";
 
 const aiMascot = document.getElementById("aiMascot");
 const aiChatBox = document.getElementById("aiChatBox");

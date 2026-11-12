@@ -2,7 +2,7 @@ const movieList = document.getElementById("movieList");
 
 async function loadRevenue() {
   try {
-    const response = await fetch("http://localhost:3000/api/doanhthu");
+    const response = await fetch("/api/doanhthu");
 
     if (!response.ok) {
       throw new Error("Không thể lấy dữ liệu doanh thu");

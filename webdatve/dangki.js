@@ -66,7 +66,7 @@ form.addEventListener("submit", async function (event) {
   matchError.style.display = "none";
 
   try {
-    const response = await fetch("http://localhost:3000/api/dangky", {
+    const response = await fetch("/api/dangky", {
       method: "POST",
 
       headers: {

@@ -11,7 +11,7 @@ async function themTaiKhoan(event) {
   }
 
   try {
-    const response = await fetch("http://localhost:3000/api/taikhoan", {
+    const response = await fetch("/api/taikhoan", {
       method: "POST",
 
       headers: {

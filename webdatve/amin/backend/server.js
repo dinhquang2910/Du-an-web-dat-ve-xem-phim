@@ -1,10 +1,16 @@
 const express = require("express");
 const cors = require("cors");
 const session = require("express-session");
+const path = require("path");
 const { sql, poolPromise } = require("./db");
 
 const app = express();
 
+// Frontend khách hàng
+app.use(express.static(path.join(__dirname, "../..")));
+
+// Frontend admin
+app.use("/admin", express.static(path.join(__dirname, "..")));
 //định dạng tiền
 const dinhDangTien = (value) => {
   if (value === null || value === undefined) {
@@ -13,10 +19,13 @@ const dinhDangTien = (value) => {
 
   return Number(value).toLocaleString("vi-VN") + "đ";
 };
+
+app.get("/", (req, res) => {
+  res.sendFile(path.join(__dirname, "../../index.html"));
+});
 //đọc file
 
 const mammoth = require("mammoth");
-const path = require("path");
 
 let dieuKhoanContext = "";
 
@@ -1073,10 +1082,6 @@ hãy thông báo hiện chưa có phim phù hợp trong hệ thống.
   } finally {
     clearTimeout(timeoutId);
   }
-});
-
-app.listen(PORT, "0.0.0.0", () => {
-  console.log(`Server đang chạy tại port ${PORT}`);
 });
 
 app.post("/api/dangky", async (req, res) => {
@@ -4016,8 +4021,8 @@ app.delete("/api/dichvu/:id", async (req, res) => {
 async function startServer() {
   await docDieuKhoan();
 
-  app.listen(PORT, () => {
-    console.log(`Server đang chạy tại http://localhost:${PORT}`);
+  app.listen(PORT, "0.0.0.0", () => {
+    console.log(`Server đang chạy tại port ${PORT}`);
   });
 }
 

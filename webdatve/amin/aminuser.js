@@ -8,7 +8,7 @@ let accounts = [];
 
 async function loadAccounts() {
   try {
-    const response = await fetch("http://localhost:3000/api/taikhoan");
+    const response = await fetch("/api/taikhoan");
 
     if (!response.ok) {
       throw new Error("Không thể lấy danh sách tài khoản");

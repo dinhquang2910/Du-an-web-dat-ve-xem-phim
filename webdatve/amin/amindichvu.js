@@ -1,4 +1,4 @@
-const API_DICH_VU = "http://localhost:3000/api/dichvu";
+const API_DICH_VU = "/api/dichvu";
 
 const formDichVu = document.getElementById("formDichVu");
 const inputTen = document.getElementById("tenDichVu");

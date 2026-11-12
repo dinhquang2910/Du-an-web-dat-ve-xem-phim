@@ -2,7 +2,7 @@ const movieList = document.getElementById("movieList");
 
 async function loadMovies() {
   try {
-    const response = await fetch("http://localhost:3000/api/phim");
+    const response = await fetch("/api/phim");
 
     if (!response.ok) {
       throw new Error("Không thể lấy danh sách phim");
@@ -159,7 +159,7 @@ async function doiTrangThai(tenPhim, trangThaiHienTai) {
 
   try {
     const response = await fetch(
-      `http://localhost:3000/api/phim/${encodeURIComponent(tenPhim)}/trangthai`,
+      `/api/phim/${encodeURIComponent(tenPhim)}/trangthai`,
       {
         method: "PUT",
 
@@ -201,12 +201,9 @@ async function deleteMovie(tenPhim) {
   }
 
   try {
-    const response = await fetch(
-      `http://localhost:3000/api/phim/${encodeURIComponent(tenPhim)}`,
-      {
-        method: "DELETE",
-      },
-    );
+    const response = await fetch(`/api/phim/${encodeURIComponent(tenPhim)}`, {
+      method: "DELETE",
+    });
 
     const result = await response.json();
 

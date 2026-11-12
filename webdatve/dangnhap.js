@@ -14,7 +14,7 @@ loginForm.addEventListener("submit", async function (event) {
   const password = passwordInput.value;
 
   try {
-    const response = await fetch("http://localhost:3000/api/dangnhap", {
+    const response = await fetch("/api/dangnhap", {
       method: "POST",
 
       headers: {

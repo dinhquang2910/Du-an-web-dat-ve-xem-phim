@@ -18,7 +18,7 @@ async function loadMovieGenres() {
   const genreList = document.getElementById("movieGenreList");
 
   try {
-    const response = await fetch("http://localhost:3000/api/theloai");
+    const response = await fetch("/api/theloai");
 
     const result = await response.json();
 

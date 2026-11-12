@@ -9,7 +9,7 @@ let tatCaPhim = [];
 
 async function loadMovies() {
   try {
-    const response = await fetch("http://localhost:3000/api/phim");
+    const response = await fetch("/api/phim");
 
     if (!response.ok) {
       throw new Error("Không thể lấy danh sách phim");
