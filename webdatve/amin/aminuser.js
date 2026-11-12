@@ -169,20 +169,17 @@ async function changeAccountRole(maTaiKhoan, vaiTroMoi) {
   }
 
   try {
-    const response = await fetch(
-      `http://localhost:3000/api/taikhoan/${maTaiKhoan}/vaitro`,
-      {
-        method: "PUT",
+    const response = await fetch(`/api/taikhoan/${maTaiKhoan}/vaitro`, {
+      method: "PUT",
 
-        headers: {
-          "Content-Type": "application/json",
-        },
-
-        body: JSON.stringify({
-          VaiTro: vaiTroMoi,
-        }),
+      headers: {
+        "Content-Type": "application/json",
       },
-    );
+
+      body: JSON.stringify({
+        VaiTro: vaiTroMoi,
+      }),
+    });
 
     const result = await response.json();
 
@@ -214,12 +211,9 @@ async function changeAccountStatus(maTaiKhoan) {
   }
 
   try {
-    const response = await fetch(
-      `http://localhost:3000/api/taikhoan/${maTaiKhoan}/trangthai`,
-      {
-        method: "PUT",
-      },
-    );
+    const response = await fetch(`/api/taikhoan/${maTaiKhoan}/trangthai`, {
+      method: "PUT",
+    });
 
     const result = await response.json();
 
@@ -261,20 +255,17 @@ async function editAccount(maTaiKhoan, hoTen) {
   }
 
   try {
-    const response = await fetch(
-      `http://localhost:3000/api/taikhoan/${maTaiKhoan}/matkhau`,
-      {
-        method: "PUT",
+    const response = await fetch(`/api/taikhoan/${maTaiKhoan}/matkhau`, {
+      method: "PUT",
 
-        headers: {
-          "Content-Type": "application/json",
-        },
-
-        body: JSON.stringify({
-          MatKhau: matKhauMoi,
-        }),
+      headers: {
+        "Content-Type": "application/json",
       },
-    );
+
+      body: JSON.stringify({
+        MatKhau: matKhauMoi,
+      }),
+    });
 
     const result = await response.json();
 
@@ -303,12 +294,9 @@ async function deleteAccount(maTaiKhoan) {
   }
 
   try {
-    const response = await fetch(
-      `http://localhost:3000/api/taikhoan/${maTaiKhoan}`,
-      {
-        method: "DELETE",
-      },
-    );
+    const response = await fetch(`/api/taikhoan/${maTaiKhoan}`, {
+      method: "DELETE",
+    });
 
     const result = await response.json();
 
