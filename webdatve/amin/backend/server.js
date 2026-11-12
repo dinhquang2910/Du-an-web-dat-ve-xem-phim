@@ -1395,37 +1395,6 @@ app.delete("/api/taikhoan/:id", async (req, res) => {
   }
 });
 
-app.get("/api/phim", async (req, res) => {
-  try {
-    const pool = await poolPromise;
-
-    const result = await pool.request().query(`
-      SELECT
-        AnhPhim,
-        TenPhim,
-        DaoDien,
-        DienVien,
-        TheLoai,
-        KhoiChieu,
-        ThoiLuong,
-        Ngonngu,
-        rated,
-        noidung
-      FROM Phim
-      ORDER BY KhoiChieu DESC
-    `);
-
-    res.json(result.recordset);
-  } catch (error) {
-    console.error(error);
-
-    res.status(500).json({
-      message: "Không thể lấy danh sách phim!",
-      error: error.message,
-    });
-  }
-});
-
 app.get("/api/suatchieu/:tenPhim", async (req, res) => {
   try {
     const pool = await poolPromise;
@@ -2405,6 +2374,7 @@ app.post("/api/taikhoan", async (req, res) => {
     });
   }
 });
+
 app.get("/api/doanhthu", async (req, res) => {
   try {
     const pool = await poolPromise;
