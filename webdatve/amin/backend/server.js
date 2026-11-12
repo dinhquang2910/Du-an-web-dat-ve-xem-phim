@@ -142,26 +142,26 @@ app.get("/", (req, res) => {
 
 app.get("/test-db", async (req, res) => {
   try {
-    const pool = await poolPromise;
-
-    const result = await pool.request().query("SELECT GETDATE() AS ThoiGian");
+    const result = await pool.query(`
+      SELECT CURRENT_TIMESTAMP AS "ThoiGian"
+    `);
 
     res.json({
-      message: "Kết nối SQL Server thành công!",
-      data: result.recordset,
+      message: "Kết nối PostgreSQL thành công!",
+      data: result.rows,
     });
   } catch (error) {
-    console.error(error);
+    console.error("LỖI KẾT NỐI DATABASE:", error);
 
     res.status(500).json({
-      message: "Kết nối SQL Server thất bại!",
+      message: "Kết nối PostgreSQL thất bại!",
       error: error.message,
     });
   }
 });
 
 app.post("/api/phim", async (req, res) => {
-  let transaction;
+  let client;
 
   try {
     const {
@@ -177,8 +177,6 @@ app.post("/api/phim", async (req, res) => {
       noidung,
       Trailer,
     } = req.body;
-
-    // kiểm tra dữ liệu
 
     if (
       !AnhPhim ||
@@ -200,17 +198,14 @@ app.post("/api/phim", async (req, res) => {
       });
     }
 
-    // Chuyển mã thể loại thành số
     const danhSachMaTheLoai = TheLoai.map(Number);
 
-    // Kiểm tra mã thể loại hợp lệ
     if (danhSachMaTheLoai.some((ma) => !Number.isInteger(ma) || ma <= 0)) {
       return res.status(400).json({
         message: "Mã thể loại không hợp lệ!",
       });
     }
 
-    // Không cho chọn trùng thể loại
     const danhSachKhongTrung = [...new Set(danhSachMaTheLoai)];
 
     if (danhSachKhongTrung.length !== danhSachMaTheLoai.length) {
@@ -219,43 +214,41 @@ app.post("/api/phim", async (req, res) => {
       });
     }
 
-    const pool = await poolPromise;
+    client = await pool.connect();
 
-    transaction = new sql.Transaction(pool);
+    await client.query("BEGIN");
 
-    await transaction.begin();
+    // Kiểm tra tên phim
+    const checkMovie = await client.query(
+      `
+      SELECT "TenPhim"
+      FROM "Phim"
+      WHERE "TenPhim" = $1
+      `,
+      [TenPhim.trim()],
+    );
 
-    // kiểm tra tên phim
-
-    const checkMovie = await transaction
-      .request()
-      .input("TenPhim", sql.NVarChar(255), TenPhim.trim()).query(`
-        SELECT TenPhim
-        FROM Phim
-        WHERE TenPhim = @TenPhim
-      `);
-
-    if (checkMovie.recordset.length > 0) {
-      await transaction.rollback();
+    if (checkMovie.rows.length > 0) {
+      await client.query("ROLLBACK");
 
       return res.status(400).json({
         message: "Tên phim đã tồn tại!",
       });
     }
 
-    // kiểm tra mã thể loại
-
+    // Kiểm tra mã thể loại
     for (const maTheLoai of danhSachMaTheLoai) {
-      const result = await transaction
-        .request()
-        .input("MaTheLoai", sql.Int, maTheLoai).query(`
-          SELECT MaTheLoai
-          FROM TheLoai
-          WHERE MaTheLoai = @MaTheLoai
-        `);
+      const result = await client.query(
+        `
+        SELECT "MaTheLoai"
+        FROM "TheLoai"
+        WHERE "MaTheLoai" = $1
+        `,
+        [maTheLoai],
+      );
 
-      if (result.recordset.length === 0) {
-        await transaction.rollback();
+      if (result.rows.length === 0) {
+        await client.query("ROLLBACK");
 
         return res.status(400).json({
           message: `Mã thể loại ${maTheLoai} không tồn tại!`,
@@ -263,75 +256,62 @@ app.post("/api/phim", async (req, res) => {
       }
     }
 
-    //thêm phim
+    // Thêm phim
+    await client.query(
+      `
+      INSERT INTO "Phim"
+      (
+        "AnhPhim",
+        "TenPhim",
+        "DaoDien",
+        "DienVien",
+        "KhoiChieu",
+        "ThoiLuong",
+        "Ngonngu",
+        "rated",
+        "noidung",
+        "Trailer"
+      )
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+      `,
+      [
+        AnhPhim.trim(),
+        TenPhim.trim(),
+        DaoDien.trim(),
+        DienVien.trim(),
+        KhoiChieu,
+        Number(ThoiLuong),
+        Ngonngu.trim(),
+        rated,
+        noidung.trim(),
+        Trailer.trim(),
+      ],
+    );
 
-    await transaction
-      .request()
-      .input("AnhPhim", sql.NVarChar(500), AnhPhim.trim())
-      .input("TenPhim", sql.NVarChar(255), TenPhim.trim())
-      .input("DaoDien", sql.NVarChar(255), DaoDien.trim())
-      .input("DienVien", sql.NVarChar(500), DienVien.trim())
-      .input("KhoiChieu", sql.Date, KhoiChieu)
-      .input("ThoiLuong", sql.Int, Number(ThoiLuong))
-      .input("Ngonngu", sql.NVarChar(50), Ngonngu.trim())
-      .input("rated", sql.NVarChar(50), rated)
-      .input("noidung", sql.NVarChar(sql.MAX), noidung.trim())
-      .input("Trailer", sql.NVarChar(500), Trailer.trim()).query(`
-        INSERT INTO Phim
-        (
-          AnhPhim,
-          TenPhim,
-          DaoDien,
-          DienVien,
-          KhoiChieu,
-          ThoiLuong,
-          Ngonngu,
-          rated,
-          noidung,
-          Trailer
-        )
-        VALUES
-        (
-          @AnhPhim,
-          @TenPhim,
-          @DaoDien,
-          @DienVien,
-          @KhoiChieu,
-          @ThoiLuong,
-          @Ngonngu,
-          @rated,
-          @noidung,
-          @Trailer
-        )
-      `);
-
+    // Thêm thể loại cho phim
     for (const maTheLoai of danhSachMaTheLoai) {
-      await transaction
-        .request()
-        .input("TenPhim", sql.NVarChar(255), TenPhim.trim())
-        .input("MaTheLoai", sql.Int, maTheLoai).query(`
-          INSERT INTO Phim_TheLoai
-          (
-            TenPhim,
-            MaTheLoai
-          )
-          VALUES
-          (
-            @TenPhim,
-            @MaTheLoai
-          )
-        `);
+      await client.query(
+        `
+        INSERT INTO "Phim_TheLoai"
+        (
+          "TenPhim",
+          "MaTheLoai"
+        )
+        VALUES ($1, $2)
+        `,
+        [TenPhim.trim(), maTheLoai],
+      );
     }
 
-    await transaction.commit();
+    await client.query("COMMIT");
 
     res.status(201).json({
       message: "Thêm phim thành công!",
     });
   } catch (error) {
-    if (transaction) {
+    if (client) {
       try {
-        await transaction.rollback();
+        await client.query("ROLLBACK");
       } catch (rollbackError) {
         console.error("Lỗi rollback:", rollbackError);
       }
@@ -343,6 +323,8 @@ app.post("/api/phim", async (req, res) => {
       message: "Thêm phim thất bại!",
       error: error.message,
     });
+  } finally {
+    if (client) client.release();
   }
 });
 
@@ -402,7 +384,7 @@ app.get("/api/phim", async (req, res) => {
 });
 
 app.delete("/api/phim/:tenPhim", async (req, res) => {
-  let transaction;
+  let client;
 
   try {
     const tenPhim = req.params.tenPhim;
@@ -413,104 +395,100 @@ app.delete("/api/phim/:tenPhim", async (req, res) => {
       });
     }
 
-    const pool = await poolPromise;
+    client = await pool.connect();
 
-    transaction = new sql.Transaction(pool);
+    await client.query("BEGIN");
 
-    await transaction.begin();
+    // Kiểm tra phim tồn tại
+    const checkPhim = await client.query(
+      `
+      SELECT "TenPhim"
+      FROM "Phim"
+      WHERE "TenPhim" = $1
+      `,
+      [tenPhim],
+    );
 
-    // kiểm tra phim có tồn tại hay không
-
-    const checkPhim = await new sql.Request(transaction).input(
-      "TenPhim",
-      sql.NVarChar(255),
-      tenPhim,
-    ).query(`
-        SELECT TenPhim
-        FROM Phim
-        WHERE TenPhim = @TenPhim
-      `);
-
-    if (checkPhim.recordset.length === 0) {
-      await transaction.rollback();
+    if (checkPhim.rows.length === 0) {
+      await client.query("ROLLBACK");
 
       return res.status(404).json({
         message: "Không tìm thấy phim!",
       });
     }
 
-    //kiểm tra phim đã có vé đặt chưa
+    // Kiểm tra phim đã có vé đặt chưa
+    const checkVe = await client.query(
+      `
+      SELECT dv."MaDatVe"
+      FROM "DatVe" dv
+      INNER JOIN "SuatChieu" sc
+        ON dv."MaSuatChieu" = sc."MaSuatChieu"
+      WHERE sc."TenPhim" = $1
+      LIMIT 1
+      `,
+      [tenPhim],
+    );
 
-    const checkVe = await new sql.Request(transaction).input(
-      "TenPhim",
-      sql.NVarChar(255),
-      tenPhim,
-    ).query(`
-        SELECT TOP 1
-          dv.MaDatVe
-        FROM DatVe dv
-        INNER JOIN SuatChieu sc
-          ON dv.MaSuatChieu = sc.MaSuatChieu
-        WHERE sc.TenPhim = @TenPhim
-      `);
-
-    if (checkVe.recordset.length > 0) {
-      await transaction.rollback();
+    if (checkVe.rows.length > 0) {
+      await client.query("ROLLBACK");
 
       return res.status(409).json({
         message: "Không thể xóa phim vì phim đã có người đặt vé!",
       });
     }
 
-    await new sql.Request(transaction).input(
-      "TenPhim",
-      sql.NVarChar(255),
-      tenPhim,
-    ).query(`
-        DELETE FROM SuatChieu
-        WHERE TenPhim = @TenPhim
-      `);
+    // Xóa suất chiếu
+    await client.query(
+      `
+      DELETE FROM "SuatChieu"
+      WHERE "TenPhim" = $1
+      `,
+      [tenPhim],
+    );
 
-    await new sql.Request(transaction).input(
-      "TenPhim",
-      sql.NVarChar(255),
-      tenPhim,
-    ).query(`
-        DELETE FROM Phim_TheLoai
-        WHERE TenPhim = @TenPhim
-      `);
+    // Xóa liên kết thể loại
+    await client.query(
+      `
+      DELETE FROM "Phim_TheLoai"
+      WHERE "TenPhim" = $1
+      `,
+      [tenPhim],
+    );
 
-    const result = await new sql.Request(transaction).input(
-      "TenPhim",
-      sql.NVarChar(255),
-      tenPhim,
-    ).query(`
-        DELETE FROM Phim
-        WHERE TenPhim = @TenPhim
-      `);
+    // Xóa phim
+    await client.query(
+      `
+      DELETE FROM "Phim"
+      WHERE "TenPhim" = $1
+      `,
+      [tenPhim],
+    );
 
-    await transaction.commit();
+    await client.query("COMMIT");
 
     res.json({
       success: true,
       message: `Đã xóa phim "${tenPhim}" thành công!`,
     });
   } catch (error) {
-    console.error("LỖI XÓA PHIM:", error);
-
-    if (transaction) {
+    if (client) {
       try {
-        await transaction.rollback();
+        await client.query("ROLLBACK");
       } catch (rollbackError) {
         console.error("LỖI ROLLBACK:", rollbackError);
       }
     }
+
+    console.error("LỖI XÓA PHIM:", error);
 
     res.status(500).json({
       success: false,
       message: "Không thể xóa phim!",
       error: error.message,
     });
+  } finally {
+    if (client) client.release();
   }
 });
 
@@ -524,65 +502,70 @@ app.get("/api/vemyt/:maTaiKhoan", async (req, res) => {
       });
     }
 
-    const pool = await poolPromise;
+    const result = await pool.query(
+      `
+      SELECT
+        dv."MaDatVe",
+        tk."HoTen",
+        p."TenPhim",
+        pc."TenPhong",
+        sc."NgayChieu",
+        sc."GioChieu",
 
-    const result = await pool.request().input("MaTaiKhoan", sql.Int, maTaiKhoan)
-      .query(`
-        SELECT
-          dv.MaDatVe,
-          tk.HoTen,
-          p.TenPhim,
-          pc.TenPhong,
-          sc.NgayChieu,
-          sc.GioChieu,
-          ISNULL(dsDichVu.DichVu, N'Không có dịch vụ') AS DichVu,
-          dv.TongTien,
-          dv.PhuongThucThanhToan,
-          dv.TrangThai,
-          dv.NgayDat,
-          dsGhe.Ghe
+        COALESCE(
+          dsDichVu."DichVu",
+          'Không có dịch vụ'
+        ) AS "DichVu",
 
-        FROM DatVe dv
+        dv."TongTien",
+        dv."PhuongThucThanhToan",
+        dv."TrangThai",
+        dv."NgayDat",
+        dsGhe."Ghe"
 
-        INNER JOIN TaiKhoan tk
-          ON dv.MaTaiKhoan = tk.MaTaiKhoan
+      FROM "DatVe" dv
 
-        INNER JOIN SuatChieu sc
-          ON dv.MaSuatChieu = sc.MaSuatChieu
+      INNER JOIN "TaiKhoan" tk
+        ON dv."MaTaiKhoan" = tk."MaTaiKhoan"
 
-        INNER JOIN Phim p
-          ON sc.TenPhim = p.TenPhim
+      INNER JOIN "SuatChieu" sc
+        ON dv."MaSuatChieu" = sc."MaSuatChieu"
 
-        INNER JOIN PhongChieu pc
-          ON sc.MaPhong = pc.MaPhong
+      INNER JOIN "Phim" p
+        ON sc."TenPhim" = p."TenPhim"
 
-        OUTER APPLY (
-          SELECT STRING_AGG(g.SoGhe, ', ') AS Ghe
-          FROM ChiTietDatVe ctdv
-          INNER JOIN Ghe g
-            ON ctdv.MaGhe = g.MaGhe
-          WHERE ctdv.MaDatVe = dv.MaDatVe
-        ) dsGhe
+      INNER JOIN "PhongChieu" pc
+        ON sc."MaPhong" = pc."MaPhong"
 
-        OUTER APPLY (
-          SELECT STRING_AGG(
-            CONCAT(dvu.TenDichVu, N' × ', ctdvu.SoLuong),
-            N', '
-          ) AS DichVu
-          FROM ChiTietDichVu ctdvu
-          INNER JOIN DichVu dvu
-            ON ctdvu.MaDichVu = dvu.MaDichVu
-          WHERE ctdvu.MaDatVe = dv.MaDatVe
-        ) dsDichVu
+      LEFT JOIN LATERAL (
+        SELECT STRING_AGG(g."SoGhe"::text, ', ') AS "Ghe"
+        FROM "ChiTietDatVe" ctdv
+        INNER JOIN "Ghe" g
+          ON ctdv."MaGhe" = g."MaGhe"
+        WHERE ctdv."MaDatVe" = dv."MaDatVe"
+      ) dsGhe ON TRUE
 
-        WHERE dv.MaTaiKhoan = @MaTaiKhoan
+      LEFT JOIN LATERAL (
+        SELECT STRING_AGG(
+          CONCAT(dvu."TenDichVu", ' × ', ctdvu."SoLuong"),
+          ', '
+        ) AS "DichVu"
+        FROM "ChiTietDichVu" ctdvu
+        INNER JOIN "DichVu" dvu
+          ON ctdvu."MaDichVu" = dvu."MaDichVu"
+        WHERE ctdvu."MaDatVe" = dv."MaDatVe"
+      ) dsDichVu ON TRUE
 
-        ORDER BY dv.NgayDat DESC
-      `);
+      WHERE dv."MaTaiKhoan" = $1
 
-    console.log("VÉ CỦA TÀI KHOẢN:", result.recordset);
+      ORDER BY dv."NgayDat" DESC
+      `,
+      [maTaiKhoan],
+    );
 
-    res.json(result.recordset);
+    console.log("VÉ CỦA TÀI KHOẢN:", result.rows);
+
+    res.json(result.rows);
   } catch (error) {
     console.error("LỖI LẤY VÉ:", error);
 
@@ -599,7 +582,6 @@ app.post("/api/ai/chat", async (req, res) => {
   const batDau = Date.now();
   let timeoutId;
 
-  // Định dạng ngày tháng
   const dinhDangNgay = (value) => {
     if (!value) return "Chưa có thông tin";
 
@@ -614,7 +596,6 @@ app.post("/api/ai/chat", async (req, res) => {
     });
   };
 
-  // Định dạng giờ chiếu
   const dinhDangGio = (value) => {
     if (!value) return "Chưa có thông tin";
 
@@ -654,8 +635,7 @@ app.post("/api/ai/chat", async (req, res) => {
       });
     }
 
-    //trả lời cố định
-
+    // Trả lời cố định
     const cauHoiCoDinh = [
       {
         keywords: ["đặt vé như thế nào", "cách đặt vé", "hướng dẫn đặt vé"],
@@ -707,48 +687,58 @@ app.post("/api/ai/chat", async (req, res) => {
         reply: cauTraLoiCoDinh.answer,
       });
     }
-    const pool = await poolPromise;
 
     console.log("1. Đang tìm thông tin phim...");
 
-    const result = await pool
-      .request()
-      .input("message", sql.NVarChar(1000), message.trim()).query(`
-        SELECT
-          p.TenPhim,
-          p.DaoDien,
-          p.DienVien,
-          p.KhoiChieu,
-          p.ThoiLuong,
-          p.Ngonngu,
-          p.rated,
-          STRING_AGG(tl.TenTheLoai, N', ') AS TheLoai
-        FROM Phim p
-        LEFT JOIN Phim_TheLoai pt
-          ON p.TenPhim = pt.TenPhim
-        LEFT JOIN TheLoai tl
-          ON pt.MaTheLoai = tl.MaTheLoai
-        WHERE
-    @message LIKE N'%' + p.TenPhim + N'%'
-    OR
-    @message LIKE N'%' + tl.TenTheLoai + N'%'
-        GROUP BY
-          p.TenPhim,
-          p.DaoDien,
-          p.DienVien,
-          p.KhoiChieu,
-          p.ThoiLuong,
-          p.Ngonngu,
-          p.rated
-      `);
+    // Tìm phim theo tên hoặc thể loại
+    const result = await pool.query(
+      `
+      SELECT
+        p."TenPhim",
+        p."DaoDien",
+        p."DienVien",
+        p."KhoiChieu",
+        p."ThoiLuong",
+        p."Ngonngu",
+        p."rated",
 
-    console.log("2. Số phim tìm được:", result.recordset.length);
+        STRING_AGG(
+          DISTINCT tl."TenTheLoai",
+          ', '
+        ) AS "TheLoai"
+
+      FROM "Phim" p
+
+      LEFT JOIN "Phim_TheLoai" pt
+        ON p."TenPhim" = pt."TenPhim"
+
+      LEFT JOIN "TheLoai" tl
+        ON pt."MaTheLoai" = tl."MaTheLoai"
+
+      WHERE
+        $1 ILIKE '%' || p."TenPhim" || '%'
+        OR
+        $1 ILIKE '%' || tl."TenTheLoai" || '%'
+
+      GROUP BY
+        p."TenPhim",
+        p."DaoDien",
+        p."DienVien",
+        p."KhoiChieu",
+        p."ThoiLuong",
+        p."Ngonngu",
+        p."rated"
+      `,
+      [message.trim()],
+    );
+
+    console.log("2. Số phim tìm được:", result.rows.length);
 
     let movieContext = "";
     let scheduleContext = "";
 
-    if (result.recordset.length > 0) {
-      movieContext = result.recordset
+    if (result.rows.length > 0) {
+      movieContext = result.rows
         .map(
           (phim, index) => `
 PHIM ${index + 1}:
@@ -764,125 +754,122 @@ PHIM ${index + 1}:
         )
         .join("\n");
 
-      // tra cứu suất chiếu
-
+      // Tra cứu suất chiếu
       console.log("3. Đang tra cứu suất chiếu...");
 
-      const requestSuatChieu = pool.request();
+      const tenPhimParams = result.rows.map((phim) => phim.TenPhim);
 
-      // Tạo tham số tên phim
-      const tenPhimParams = result.recordset.map((phim, index) => {
-        const paramName = `tenPhim${index}`;
+      const resultSuatChieu = await pool.query(
+        `
+        SELECT
+          sc."MaSuatChieu",
+          sc."TenPhim",
+          sc."NgayChieu",
+          sc."GioChieu",
+          pc."TenPhong",
 
-        requestSuatChieu.input(paramName, sql.NVarChar(255), phim.TenPhim);
+          COUNT(DISTINCT g."MaGhe")
+            AS "TongSoGhe",
 
-        return `@${paramName}`;
-      });
+          COUNT(DISTINCT cd."MaGhe")
+            AS "SoGheDaDat",
 
-      const resultSuatChieu = await requestSuatChieu.query(`
-  SELECT
-    sc.MaSuatChieu,
-    sc.TenPhim,
-    sc.NgayChieu,
-    CONVERT(VARCHAR(8), sc.GioChieu, 108) AS GioChieu,
-    pc.TenPhong,
+          COUNT(DISTINCT g."MaGhe")
+            FILTER (
+              WHERE cd."MaGhe" IS NULL
+            ) AS "SoGheTrong",
 
-    COUNT(g.MaGhe) AS TongSoGhe,
+          COUNT(DISTINCT g."MaGhe")
+            FILTER (
+              WHERE g."LoaiGhe" = 'Thường'
+                AND cd."MaGhe" IS NULL
+            ) AS "GheThuongTrong",
 
-    SUM(
-      CASE WHEN cd.MaGhe IS NOT NULL THEN 1 ELSE 0 END
-    ) AS SoGheDaDat,
+          COUNT(DISTINCT g."MaGhe")
+            FILTER (
+              WHERE g."LoaiGhe" = 'VIP'
+                AND cd."MaGhe" IS NULL
+            ) AS "GheVIPTrong",
 
-    SUM(
-      CASE
-        WHEN g.MaGhe IS NOT NULL AND cd.MaGhe IS NULL THEN 1
-        ELSE 0
-      END
-    ) AS SoGheTrong,
+          COUNT(DISTINCT g."MaGhe")
+            FILTER (
+              WHERE g."LoaiGhe" = 'Đôi'
+                AND cd."MaGhe" IS NULL
+            ) AS "GheDoiTrong",
 
-    SUM(
-      CASE
-        WHEN g.LoaiGhe = N'Thường' AND cd.MaGhe IS NULL THEN 1
-        ELSE 0
-      END
-    ) AS GheThuongTrong,
+          COUNT(DISTINCT g."MaGhe")
+            FILTER (
+              WHERE g."LoaiGhe" = 'Thường'
+            ) AS "TongGheThuong",
 
-    SUM(
-      CASE
-        WHEN g.LoaiGhe = N'VIP' AND cd.MaGhe IS NULL THEN 1
-        ELSE 0
-      END
-    ) AS GheVIPTrong,
+          COUNT(DISTINCT g."MaGhe")
+            FILTER (
+              WHERE g."LoaiGhe" = 'VIP'
+            ) AS "TongGheVIP",
 
-    SUM(
-      CASE
-        WHEN g.LoaiGhe = N'Đôi' AND cd.MaGhe IS NULL THEN 1
-        ELSE 0
-      END
-    ) AS GheDoiTrong,
+          COUNT(DISTINCT g."MaGhe")
+            FILTER (
+              WHERE g."LoaiGhe" = 'Đôi'
+            ) AS "TongGheDoi",
 
-    SUM(
-      CASE WHEN g.LoaiGhe = N'Thường' THEN 1 ELSE 0 END
-    ) AS TongGheThuong,
+          MIN(gg."Gia")
+            FILTER (
+              WHERE g."LoaiGhe" = 'Thường'
+            ) AS "GiaGheThuong",
 
-    SUM(
-      CASE WHEN g.LoaiGhe = N'VIP' THEN 1 ELSE 0 END
-    ) AS TongGheVIP,
+          MIN(gg."Gia")
+            FILTER (
+              WHERE g."LoaiGhe" = 'VIP'
+            ) AS "GiaGheVIP",
 
-    SUM(
-      CASE WHEN g.LoaiGhe = N'Đôi' THEN 1 ELSE 0 END
-    ) AS TongGheDoi,
+          MIN(gg."Gia")
+            FILTER (
+              WHERE g."LoaiGhe" = 'Đôi'
+            ) AS "GiaGheDoi"
 
-    MIN(CASE WHEN g.LoaiGhe = N'Thường' THEN gg.Gia END) AS GiaGheThuong,
+        FROM "SuatChieu" sc
 
-    MIN(CASE WHEN g.LoaiGhe = N'VIP' THEN gg.Gia END) AS GiaGheVIP,
+        INNER JOIN "PhongChieu" pc
+          ON sc."MaPhong" = pc."MaPhong"
 
-    MIN(CASE WHEN g.LoaiGhe = N'Đôi' THEN gg.Gia END) AS GiaGheDoi
+        LEFT JOIN "Ghe" g
+          ON g."MaPhong" = sc."MaPhong"
 
-  FROM SuatChieu sc
+        LEFT JOIN "GiaGhe" gg
+          ON gg."LoaiGhe" = g."LoaiGhe"
 
-  INNER JOIN PhongChieu pc
-    ON sc.MaPhong = pc.MaPhong
+        LEFT JOIN "ChiTietDatVe" cd
+          ON cd."MaSuatChieu" = sc."MaSuatChieu"
+          AND cd."MaGhe" = g."MaGhe"
 
-  LEFT JOIN Ghe g
-    ON g.MaPhong = sc.MaPhong
+        WHERE
+          sc."TenPhim" = ANY($1::varchar[])
+          AND (
+            sc."NgayChieu" > CURRENT_DATE
+            OR (
+              sc."NgayChieu" = CURRENT_DATE
+              AND sc."GioChieu" >= CURRENT_TIME
+            )
+          )
 
-  LEFT JOIN GiaGhe gg
-    ON gg.LoaiGhe = g.LoaiGhe
+        GROUP BY
+          sc."MaSuatChieu",
+          sc."TenPhim",
+          sc."NgayChieu",
+          sc."GioChieu",
+          pc."TenPhong"
 
-  LEFT JOIN ChiTietDatVe cd
-    ON cd.MaSuatChieu = sc.MaSuatChieu
-    AND cd.MaGhe = g.MaGhe
-
-  WHERE
-    sc.TenPhim IN (${tenPhimParams.join(", ")})
-    AND (
-      sc.NgayChieu > CAST(GETDATE() AS DATE)
-      OR (
-        sc.NgayChieu = CAST(GETDATE() AS DATE)
-        AND sc.GioChieu >= CAST(GETDATE() AS TIME)
-      )
-    )
-
-  GROUP BY
-    sc.MaSuatChieu,
-    sc.TenPhim,
-    sc.NgayChieu,
-    sc.GioChieu,
-    pc.TenPhong
-
-  ORDER BY
-    sc.NgayChieu ASC,
-    sc.GioChieu ASC
-`);
-
-      console.log(
-        "4. Số suất chiếu tìm được:",
-        resultSuatChieu.recordset.length,
+        ORDER BY
+          sc."NgayChieu" ASC,
+          sc."GioChieu" ASC
+        `,
+        [tenPhimParams],
       );
 
-      if (resultSuatChieu.recordset.length > 0) {
-        scheduleContext = resultSuatChieu.recordset
+      console.log("4. Số suất chiếu tìm được:", resultSuatChieu.rows.length);
+
+      if (resultSuatChieu.rows.length > 0) {
+        scheduleContext = resultSuatChieu.rows
           .map(
             (suat, index) => `
 SUẤT CHIẾU ${index + 1}:
@@ -916,7 +903,7 @@ GIÁ TỪNG LOẠI GHẾ:
 - Ghế thường: ${dinhDangTien(suat.GiaGheThuong)}
 - Ghế VIP: ${dinhDangTien(suat.GiaGheVIP)}
 - Ghế đôi: ${dinhDangTien(suat.GiaGheDoi)}
-    `,
+        `,
           )
           .join("\n");
       } else {
@@ -931,8 +918,7 @@ GIÁ TỪNG LOẠI GHẾ:
         "Chưa thể tra cứu suất chiếu vì chưa xác định được phim.";
     }
 
-    // gửi dữ liệu cho chat bot
-
+    // Gửi dữ liệu cho chatbot
     console.log("5. Đang gửi dữ liệu cho Gemini...");
 
     const gemini = await getGeminiAI();
@@ -953,14 +939,14 @@ NHIỆM VỤ:
 - Giải đáp câu hỏi về tài khoản và dịch vụ của rạp.
 - Trả lời bằng tiếng Việt, thân thiện, dễ hiểu.
 
-DỮ LIỆU PHIM TỪ SQL SERVER:
+DỮ LIỆU PHIM TỪ POSTGRESQL:
 ${movieContext}
 
-DỮ LIỆU SUẤT CHIẾU TỪ SQL SERVER:
+DỮ LIỆU SUẤT CHIẾU TỪ POSTGRESQL:
 ${scheduleContext}
 
 QUY TẮC BẮT BUỘC:
-1. Ưu tiên sử dụng dữ liệu SQL Server được cung cấp.
+1. Ưu tiên sử dụng dữ liệu PostgreSQL được cung cấp.
 2. Khi người dùng hỏi lịch chiếu, phải sử dụng mục DỮ LIỆU SUẤT CHIẾU.
 3. Nếu có suất chiếu, hãy liệt kê ngày chiếu, giờ chiếu và phòng chiếu.
 4. Không được nhầm ngày khởi chiếu của phim với ngày có suất chiếu.
@@ -970,20 +956,18 @@ QUY TẮC BẮT BUỘC:
 8. Nếu người dùng hỏi về vấn đề chung của website, hãy hỗ trợ trong phạm vi chức năng đặt vé xem phim.
 9. Trả lời ngắn gọn, tự nhiên, dễ hiểu.
 
-
 QUY TẮC TRA CỨU GHẾ:
 
-10. Khi người dùng hỏi số lượng ghế còn trống, phải sử dụng dữ liệu ghế trong SQL Server.
+10. Khi người dùng hỏi số lượng ghế còn trống, phải sử dụng dữ liệu ghế trong PostgreSQL.
 11. Phải phân biệt rõ ghế thường, ghế VIP và ghế đôi.
 12. Nếu người dùng hỏi tổng số ghế trống, hãy sử dụng trường SoGheTrong.
 13. Nếu người dùng hỏi ghế thường, hãy sử dụng trường GheThuongTrong.
 14. Nếu người dùng hỏi ghế VIP, hãy sử dụng trường GheVIPTrong.
 15. Nếu người dùng hỏi ghế đôi, hãy sử dụng trường GheDoiTrong.
-16. Không được tự tính hoặc suy đoán số ghế nếu dữ liệu SQL Server không có.
+16. Không được tự tính hoặc suy đoán số ghế nếu dữ liệu không có.
 17. Nếu không tìm thấy suất chiếu phù hợp, hãy yêu cầu người dùng cung cấp tên phim hoặc thông tin suất chiếu cụ thể.
 18. Phải phân biệt số ghế còn trống với tổng số ghế của phòng.
 19. Khi trả lời, cần nêu rõ tên phim, ngày chiếu, giờ chiếu và phòng chiếu để tránh nhầm lẫn giữa các suất.
-
 
 ĐIỀU KHOẢN VÀ CHÍNH SÁCH WEBSITE:
 
@@ -1005,51 +989,41 @@ của các điều khoản.
 
 QUY TẮC TRA CỨU GIÁ VÉ:
 
-20. Khi người dùng hỏi giá vé, phải sử dụng dữ liệu giá ghế từ SQL Server.
+24. Khi người dùng hỏi giá vé, phải sử dụng dữ liệu giá ghế.
 
-21. Phải phân biệt giá ghế thường, ghế VIP và ghế đôi.
+25. Phải phân biệt giá ghế thường, ghế VIP và ghế đôi.
 
-22. Nếu người dùng hỏi giá ghế thường, sử dụng trường GiaGheThuong.
+26. Nếu người dùng hỏi giá ghế thường, sử dụng trường GiaGheThuong.
 
-23. Nếu người dùng hỏi giá ghế VIP, sử dụng trường GiaGheVIP.
+27. Nếu người dùng hỏi giá ghế VIP, sử dụng trường GiaGheVIP.
 
-24. Nếu người dùng hỏi giá ghế đôi, sử dụng trường GiaGheDoi.
+28. Nếu người dùng hỏi giá ghế đôi, sử dụng trường GiaGheDoi.
 
-25. Không tự suy đoán hoặc bịa giá vé.
+29. Không tự suy đoán hoặc bịa giá vé.
 
-26. Nếu người dùng hỏi giá vé của một suất chiếu cụ thể,
+30. Nếu người dùng hỏi giá vé của một suất chiếu cụ thể,
 phải xác định đúng tên phim, ngày chiếu, giờ chiếu và phòng chiếu.
 
-27. Nếu dữ liệu không có giá của loại ghế được hỏi,
+31. Nếu dữ liệu không có giá của loại ghế được hỏi,
 hãy thông báo chưa có thông tin giá chính thức.
-
 
 QUY TẮC TÌM KIẾM PHIM THEO THỂ LOẠI:
 
-28. Khi người dùng hỏi tìm phim theo thể loại,
-phải sử dụng dữ liệu phim từ SQL Server.
+32. Khi người dùng hỏi tìm phim theo thể loại,
+phải sử dụng dữ liệu phim từ PostgreSQL.
 
-29. Các thể loại phim phải được xác định từ trường TheLoai.
+33. Các thể loại phim phải được xác định từ trường TheLoai.
 
-30. Nếu người dùng hỏi phim kinh dị, hãy liệt kê
-những phim có thể loại Kinh dị.
+34. Chỉ được giới thiệu những phim thực sự tồn tại
+trong dữ liệu.
 
-31. Nếu người dùng hỏi phim hành động, hãy liệt kê
-những phim có thể loại Hành động.
-
-32. Nếu người dùng hỏi phim tình cảm, hãy liệt kê
-những phim có thể loại Tình cảm.
-
-33. Chỉ được giới thiệu những phim thực sự tồn tại
-trong dữ liệu SQL Server.
-
-34. Nếu tìm thấy nhiều phim cùng thể loại,
+35. Nếu tìm thấy nhiều phim cùng thể loại,
 hãy liệt kê tên phim và thông tin cơ bản của từng phim.
 
-35. Nếu không tìm thấy phim thuộc thể loại được hỏi,
+36. Nếu không tìm thấy phim thuộc thể loại được hỏi,
 hãy thông báo hiện chưa có phim phù hợp trong hệ thống.
 
-36. Không tự bịa tên phim hoặc thể loại phim.
+37. Không tự bịa tên phim hoặc thể loại phim.
         `,
       },
     });
@@ -1081,6 +1055,7 @@ hãy thông báo hiện chưa có phim phù hợp trong hệ thống.
     clearTimeout(timeoutId);
   }
 });
+
 //fu
 
 app.post("/api/dangky", async (req, res) => {
@@ -1094,48 +1069,48 @@ app.post("/api/dangky", async (req, res) => {
       });
     }
 
-    const pool = await poolPromise;
-
     // Kiểm tra số điện thoại đã tồn tại
-    const checkAccount = await pool
-      .request()
-      .input("SoDienThoai", sql.NVarChar(20), SoDienThoai).query(`
-                SELECT *
-                FROM TaiKhoan
-                WHERE SoDienThoai = @SoDienThoai
-            `);
+    const checkAccount = await pool.query(
+      `
+      SELECT *
+      FROM "TaiKhoan"
+      WHERE "SoDienThoai" = $1
+      `,
+      [SoDienThoai],
+    );
 
-    if (checkAccount.recordset.length > 0) {
+    if (checkAccount.rows.length > 0) {
       return res.status(400).json({
         message: "Số điện thoại đã tồn tại!",
       });
     }
 
     // Thêm tài khoản
-    await pool
-      .request()
-      .input("HoTen", sql.NVarChar(100), HoTen)
-      .input("SoDienThoai", sql.NVarChar(20), SoDienThoai)
-      .input("MatKhau", sql.NVarChar(255), MatKhau).query(`
-                INSERT INTO TaiKhoan
-                (
-                    HoTen,
-                    SoDienThoai,
-                    MatKhau
-                )
-                VALUES
-                (
-                    @HoTen,
-                    @SoDienThoai,
-                    @MatKhau
-                )
-            `);
+    await pool.query(
+      `
+      INSERT INTO "TaiKhoan"
+      (
+        "HoTen",
+        "SoDienThoai",
+        "MatKhau"
+      )
+      VALUES ($1, $2, $3)
+      `,
+      [HoTen, SoDienThoai, MatKhau],
+    );
 
     res.json({
       message: "Đăng ký thành công!",
     });
   } catch (error) {
-    console.error(error);
+    console.error("LỖI ĐĂNG KÝ:", error);
+
+    // PostgreSQL: lỗi trùng UNIQUE
+    if (error.code === "23505") {
+      return res.status(400).json({
+        message: "Số điện thoại đã tồn tại!",
+      });
+    }
 
     res.status(500).json({
       message: "Đăng ký thất bại!",
@@ -1154,30 +1129,28 @@ app.post("/api/dangnhap", async (req, res) => {
       });
     }
 
-    const pool = await poolPromise;
+    const result = await pool.query(
+      `
+      SELECT
+        "MaTaiKhoan",
+        "HoTen",
+        "SoDienThoai",
+        "VaiTro",
+        "TrangThai"
+      FROM "TaiKhoan"
+      WHERE "SoDienThoai" = $1
+        AND "MatKhau" = $2
+      `,
+      [SoDienThoai, MatKhau],
+    );
 
-    const result = await pool
-      .request()
-      .input("SoDienThoai", sql.NVarChar(20), SoDienThoai)
-      .input("MatKhau", sql.NVarChar(255), MatKhau).query(`
-        SELECT
-          MaTaiKhoan,
-          HoTen,
-          SoDienThoai,
-          VaiTro,
-          TrangThai
-        FROM TaiKhoan
-        WHERE SoDienThoai = @SoDienThoai
-        AND MatKhau = @MatKhau
-      `);
-
-    if (result.recordset.length === 0) {
+    if (result.rows.length === 0) {
       return res.status(401).json({
         message: "Số điện thoại hoặc mật khẩu không đúng!",
       });
     }
 
-    const user = result.recordset[0];
+    const user = result.rows[0];
 
     if (user.TrangThai !== "Hoạt động") {
       return res.status(403).json({
@@ -1207,7 +1180,7 @@ app.post("/api/dangnhap", async (req, res) => {
       });
     });
   } catch (error) {
-    console.error(error);
+    console.error("LỖI ĐĂNG NHẬP:", error);
 
     res.status(500).json({
       message: "Đăng nhập thất bại!",
@@ -1217,25 +1190,24 @@ app.post("/api/dangnhap", async (req, res) => {
 });
 
 // test
+
 app.get("/api/taikhoan", async (req, res) => {
   try {
-    const pool = await poolPromise;
+    const result = await pool.query(`
+      SELECT
+        "MaTaiKhoan",
+        "HoTen",
+        "SoDienThoai",
+        "VaiTro",
+        "NgayTao",
+        "TrangThai"
+      FROM "TaiKhoan"
+      ORDER BY "MaTaiKhoan" ASC
+    `);
 
-    const result = await pool.request().query(`
-                SELECT
-                    MaTaiKhoan,
-                    HoTen,
-                    SoDienThoai,
-                    VaiTro,
-                    NgayTao,
-                    TrangThai
-                FROM TaiKhoan
-                ORDER BY MaTaiKhoan ASC
-            `);
-
-    res.json(result.recordset);
+    res.json(result.rows);
   } catch (error) {
-    console.error(error);
+    console.error("LỖI LẤY DANH SÁCH TÀI KHOẢN:", error);
 
     res.status(500).json({
       message: "Không thể lấy danh sách tài khoản!",
@@ -1254,24 +1226,25 @@ app.put("/api/taikhoan/:id/trangthai", async (req, res) => {
       });
     }
 
-    const pool = await poolPromise;
-
     // Tìm tài khoản
-    const checkAccount = await pool
-      .request()
-      .input("MaTaiKhoan", sql.Int, maTaiKhoan).query(`
-        SELECT MaTaiKhoan, TrangThai
-        FROM TaiKhoan
-        WHERE MaTaiKhoan = @MaTaiKhoan
-      `);
+    const checkAccount = await pool.query(
+      `
+      SELECT
+        "MaTaiKhoan",
+        "TrangThai"
+      FROM "TaiKhoan"
+      WHERE "MaTaiKhoan" = $1
+      `,
+      [maTaiKhoan],
+    );
 
-    if (checkAccount.recordset.length === 0) {
+    if (checkAccount.rows.length === 0) {
       return res.status(404).json({
         message: "Không tìm thấy tài khoản!",
       });
     }
 
-    const trangThaiHienTai = checkAccount.recordset[0].TrangThai.trim();
+    const trangThaiHienTai = checkAccount.rows[0].TrangThai.trim();
 
     let trangThaiMoi;
 
@@ -1286,14 +1259,14 @@ app.put("/api/taikhoan/:id/trangthai", async (req, res) => {
     }
 
     // Cập nhật trạng thái
-    await pool
-      .request()
-      .input("MaTaiKhoan", sql.Int, maTaiKhoan)
-      .input("TrangThai", sql.NVarChar(50), trangThaiMoi).query(`
-        UPDATE TaiKhoan
-        SET TrangThai = @TrangThai
-        WHERE MaTaiKhoan = @MaTaiKhoan
-      `);
+    await pool.query(
+      `
+      UPDATE "TaiKhoan"
+      SET "TrangThai" = $1
+      WHERE "MaTaiKhoan" = $2
+      `,
+      [trangThaiMoi, maTaiKhoan],
+    );
 
     res.json({
       message: "Cập nhật trạng thái thành công!",
@@ -1314,6 +1287,12 @@ app.put("/api/taikhoan/:id/vaitro", async (req, res) => {
     const maTaiKhoan = Number(req.params.id);
     const { VaiTro } = req.body;
 
+    if (isNaN(maTaiKhoan)) {
+      return res.status(400).json({
+        message: "Mã tài khoản không hợp lệ!",
+      });
+    }
+
     // Kiểm tra quyền có hợp lệ không
     const danhSachVaiTro = ["Quản lý", "Nhân viên", "Khách hàng"];
 
@@ -1323,32 +1302,31 @@ app.put("/api/taikhoan/:id/vaitro", async (req, res) => {
       });
     }
 
-    const pool = await poolPromise;
-
     // Kiểm tra tài khoản có tồn tại không
-    const checkAccount = await pool
-      .request()
-      .input("MaTaiKhoan", sql.Int, maTaiKhoan).query(`
-        SELECT *
-        FROM TaiKhoan
-        WHERE MaTaiKhoan = @MaTaiKhoan
-      `);
+    const checkAccount = await pool.query(
+      `
+      SELECT *
+      FROM "TaiKhoan"
+      WHERE "MaTaiKhoan" = $1
+      `,
+      [maTaiKhoan],
+    );
 
-    if (checkAccount.recordset.length === 0) {
+    if (checkAccount.rows.length === 0) {
       return res.status(404).json({
         message: "Không tìm thấy tài khoản!",
       });
     }
 
     // Cập nhật quyền
-    await pool
-      .request()
-      .input("MaTaiKhoan", sql.Int, maTaiKhoan)
-      .input("VaiTro", sql.NVarChar(50), VaiTro).query(`
-        UPDATE TaiKhoan
-        SET VaiTro = @VaiTro
-        WHERE MaTaiKhoan = @MaTaiKhoan
-      `);
+    await pool.query(
+      `
+      UPDATE "TaiKhoan"
+      SET "VaiTro" = $1
+      WHERE "MaTaiKhoan" = $2
+      `,
+      [VaiTro, maTaiKhoan],
+    );
 
     res.json({
       message: "Đổi quyền thành công!",
@@ -1363,20 +1341,29 @@ app.put("/api/taikhoan/:id/vaitro", async (req, res) => {
     });
   }
 });
+
 //xóa
+
 app.delete("/api/taikhoan/:id", async (req, res) => {
   try {
     const maTaiKhoan = Number(req.params.id);
 
-    const pool = await poolPromise;
+    if (isNaN(maTaiKhoan)) {
+      return res.status(400).json({
+        message: "Mã tài khoản không hợp lệ!",
+      });
+    }
 
-    const result = await pool.request().input("MaTaiKhoan", sql.Int, maTaiKhoan)
-      .query(`
-                DELETE FROM TaiKhoan
-                WHERE MaTaiKhoan = @MaTaiKhoan
-            `);
+    const result = await pool.query(
+      `
+      DELETE FROM "TaiKhoan"
+      WHERE "MaTaiKhoan" = $1
+      RETURNING "MaTaiKhoan"
+      `,
+      [maTaiKhoan],
+    );
 
-    if (result.rowsAffected[0] === 0) {
+    if (result.rows.length === 0) {
       return res.status(404).json({
         message: "Không tìm thấy tài khoản!",
       });
@@ -1386,7 +1373,7 @@ app.delete("/api/taikhoan/:id", async (req, res) => {
       message: "Xóa tài khoản thành công!",
     });
   } catch (error) {
-    console.error(error);
+    console.error("LỖI XÓA TÀI KHOẢN:", error);
 
     res.status(500).json({
       message: "Xóa tài khoản thất bại!",
@@ -1397,26 +1384,25 @@ app.delete("/api/taikhoan/:id", async (req, res) => {
 
 app.get("/api/suatchieu/:tenPhim", async (req, res) => {
   try {
-    const pool = await poolPromise;
+    const result = await pool.query(
+      `
+      SELECT
+        sc."MaSuatChieu",
+        sc."TenPhim",
+        sc."MaPhong",
+        pc."TenPhong",
+        sc."NgayChieu",
+        sc."GioChieu"
+      FROM "SuatChieu" sc
+      INNER JOIN "PhongChieu" pc
+        ON sc."MaPhong" = pc."MaPhong"
+      WHERE sc."TenPhim" = $1
+      ORDER BY sc."NgayChieu" ASC, sc."GioChieu" ASC
+      `,
+      [req.params.tenPhim],
+    );
 
-    const result = await pool
-      .request()
-      .input("TenPhim", sql.NVarChar(255), req.params.tenPhim).query(`
-        SELECT
-          sc.MaSuatChieu,
-          sc.TenPhim,
-          sc.MaPhong,
-          pc.TenPhong,
-          sc.NgayChieu,
-          sc.GioChieu
-        FROM SuatChieu sc
-        INNER JOIN PhongChieu pc
-          ON sc.MaPhong = pc.MaPhong
-        WHERE sc.TenPhim = @TenPhim
-        ORDER BY sc.NgayChieu, sc.GioChieu
-      `);
-
-    const danhSachSuat = result.recordset.map((suat) => {
+    const danhSachSuat = result.rows.map((suat) => {
       let gioChieu = suat.GioChieu;
 
       if (gioChieu instanceof Date) {
@@ -1450,36 +1436,51 @@ app.get("/api/suatchieu/:tenPhim", async (req, res) => {
 
 app.get("/api/ghe/:maSuatChieu", async (req, res) => {
   try {
-    const pool = await poolPromise;
+    const maSuatChieu = Number(req.params.maSuatChieu);
 
-    const result = await pool
-      .request()
-      .input("MaSuatChieu", sql.Int, Number(req.params.maSuatChieu)).query(`
-        SELECT
-          g.MaGhe,
-          g.MaPhong,
-          g.MaHang,
-          g.SoGhe,
-          hg.TenHang,
-          hg.LoaiGhe,
-          gg.Gia
-        FROM Ghe g
-        INNER JOIN HangGhe hg
-          ON g.MaHang = hg.MaHang
-        INNER JOIN GiaGhe gg
-          ON hg.LoaiGhe = gg.LoaiGhe
-        INNER JOIN SuatChieu sc
-          ON g.MaPhong = sc.MaPhong
-        WHERE sc.MaSuatChieu = @MaSuatChieu
-        ORDER BY
-          hg.MaHang,
-          TRY_CAST(
-            SUBSTRING(g.SoGhe, LEN(hg.TenHang) + 1, LEN(g.SoGhe))
-            AS INT
-          )
-      `);
+    if (!Number.isInteger(maSuatChieu)) {
+      return res.status(400).json({
+        success: false,
+        message: "Mã suất chiếu không hợp lệ!",
+      });
+    }
 
-    res.json(result.recordset);
+    const result = await pool.query(
+      `
+      SELECT
+        g."MaGhe",
+        g."MaPhong",
+        g."MaHang",
+        g."SoGhe",
+        hg."TenHang",
+        hg."LoaiGhe",
+        gg."Gia"
+      FROM "Ghe" g
+      INNER JOIN "HangGhe" hg
+        ON g."MaHang" = hg."MaHang"
+      INNER JOIN "GiaGhe" gg
+        ON hg."LoaiGhe" = gg."LoaiGhe"
+      INNER JOIN "SuatChieu" sc
+        ON g."MaPhong" = sc."MaPhong"
+      WHERE sc."MaSuatChieu" = $1
+      ORDER BY
+        hg."MaHang" ASC,
+        CASE
+          WHEN SUBSTRING(
+            g."SoGhe"
+            FROM LENGTH(hg."TenHang") + 1
+          ) ~ '^[0-9]+$'
+          THEN SUBSTRING(
+            g."SoGhe"
+            FROM LENGTH(hg."TenHang") + 1
+          )::INTEGER
+          ELSE NULL
+        END ASC
+      `,
+      [maSuatChieu],
+    );
+
+    res.json(result.rows);
   } catch (error) {
     console.error("LỖI LẤY GHẾ:", error);
 
@@ -1493,23 +1494,30 @@ app.get("/api/ghe/:maSuatChieu", async (req, res) => {
 
 app.get("/api/ghe-dadat/:maSuatChieu", async (req, res) => {
   try {
-    const pool = await poolPromise;
+    const maSuatChieu = Number(req.params.maSuatChieu);
 
-    const result = await pool
-      .request()
-      .input("MaSuatChieu", sql.Int, req.params.maSuatChieu).query(`
-                SELECT
-                    cd.MaGhe,
-                    g.SoGhe
-                FROM ChiTietDatVe cd
-                INNER JOIN Ghe g
-                    ON cd.MaGhe = g.MaGhe
-                WHERE cd.MaSuatChieu = @MaSuatChieu
-            `);
+    if (!Number.isInteger(maSuatChieu)) {
+      return res.status(400).json({
+        message: "Mã suất chiếu không hợp lệ!",
+      });
+    }
 
-    res.json(result.recordset);
+    const result = await pool.query(
+      `
+      SELECT
+        cd."MaGhe",
+        g."SoGhe"
+      FROM "ChiTietDatVe" cd
+      INNER JOIN "Ghe" g
+        ON cd."MaGhe" = g."MaGhe"
+      WHERE cd."MaSuatChieu" = $1
+      `,
+      [maSuatChieu],
+    );
+
+    res.json(result.rows);
   } catch (error) {
-    console.error(error);
+    console.error("LỖI LẤY GHẾ ĐÃ ĐẶT:", error);
 
     res.status(500).json({
       message: "Không thể lấy ghế đã đặt",
@@ -1519,16 +1527,14 @@ app.get("/api/ghe-dadat/:maSuatChieu", async (req, res) => {
 
 app.get("/api/nuoc", async (req, res) => {
   try {
-    const pool = await poolPromise;
+    const result = await pool.query(`
+      SELECT *
+      FROM "Nuoc"
+    `);
 
-    const result = await pool.request().query(`
-                SELECT *
-                FROM Nuoc
-            `);
-
-    res.json(result.recordset);
+    res.json(result.rows);
   } catch (error) {
-    console.error(error);
+    console.error("LỖI LẤY DANH SÁCH NƯỚC:", error);
 
     res.status(500).json({
       message: "Không thể lấy danh sách nước",
@@ -1537,7 +1543,8 @@ app.get("/api/nuoc", async (req, res) => {
 });
 
 app.post("/api/datve", async (req, res) => {
-  let transaction;
+  let client;
+  let transactionStarted = false;
 
   try {
     const {
@@ -1549,7 +1556,7 @@ app.post("/api/datve", async (req, res) => {
       dichVu,
     } = req.body;
 
-    //Kiểm tra dữ liệu đầu vào
+    // Kiểm tra dữ liệu đầu vào
     if (!maTaiKhoan) {
       return res.status(401).json({
         success: false,
@@ -1569,7 +1576,7 @@ app.post("/api/datve", async (req, res) => {
       });
     }
 
-    // Không cho phép gửi trùng một mã ghế
+    // Không cho phép gửi trùng mã ghế
     const danhSachGhe = [...new Set(ghe.map(Number))];
 
     if (danhSachGhe.length !== ghe.length) {
@@ -1579,40 +1586,37 @@ app.post("/api/datve", async (req, res) => {
       });
     }
 
-    const pool = await poolPromise;
-    transaction = new sql.Transaction(pool);
-    await transaction.begin();
+    // Bắt đầu transaction PostgreSQL
+    client = await pool.connect();
+
+    await client.query("BEGIN");
+    transactionStarted = true;
 
     // Kiểm tra và lấy giá ghế từ database
-    const requestGhe = new sql.Request(transaction);
-
-    requestGhe.input("MaSuatChieu", sql.Int, Number(maSuatChieu));
-
-    const thamSoGhe = danhSachGhe.map((maGhe, index) => {
-      const tenThamSo = `MaGhe${index}`;
-
-      requestGhe.input(tenThamSo, sql.Int, maGhe);
-
-      return `@${tenThamSo}`;
-    });
-
-    const ketQuaGhe = await requestGhe.query(`
+    // FOR UPDATE khóa các ghế trong thời gian transaction
+    const ketQuaGhe = await client.query(
+      `
       SELECT
-        g.MaGhe,
-        g.SoGhe,
-        g.LoaiGhe,
-        gg.Gia
-      FROM Ghe g
-      INNER JOIN GiaGhe gg
-        ON g.LoaiGhe = gg.LoaiGhe
-      INNER JOIN SuatChieu sc
-        ON sc.MaPhong = g.MaPhong
-      WHERE sc.MaSuatChieu = @MaSuatChieu
-        AND g.MaGhe IN (${thamSoGhe.join(",")})
-    `);
+        g."MaGhe",
+        g."SoGhe",
+        g."LoaiGhe",
+        gg."Gia"
+      FROM "Ghe" g
+      INNER JOIN "GiaGhe" gg
+        ON g."LoaiGhe" = gg."LoaiGhe"
+      INNER JOIN "SuatChieu" sc
+        ON sc."MaPhong" = g."MaPhong"
+      WHERE sc."MaSuatChieu" = $1
+        AND g."MaGhe" = ANY($2::INTEGER[])
+      ORDER BY g."MaGhe"
+      FOR UPDATE OF g
+      `,
+      [Number(maSuatChieu), danhSachGhe],
+    );
 
-    if (ketQuaGhe.recordset.length !== danhSachGhe.length) {
-      await transaction.rollback();
+    if (ketQuaGhe.rows.length !== danhSachGhe.length) {
+      await client.query("ROLLBACK");
+      transactionStarted = false;
 
       return res.status(400).json({
         success: false,
@@ -1621,27 +1625,19 @@ app.post("/api/datve", async (req, res) => {
     }
 
     // Kiểm tra ghế đã được đặt chưa
-    const requestCheck = new sql.Request(transaction);
+    const check = await client.query(
+      `
+      SELECT "MaGhe"
+      FROM "ChiTietDatVe"
+      WHERE "MaSuatChieu" = $1
+        AND "MaGhe" = ANY($2::INTEGER[])
+      `,
+      [Number(maSuatChieu), danhSachGhe],
+    );
 
-    requestCheck.input("MaSuatChieu", sql.Int, Number(maSuatChieu));
-
-    const thamSoCheck = danhSachGhe.map((maGhe, index) => {
-      const tenThamSo = `CheckGhe${index}`;
-
-      requestCheck.input(tenThamSo, sql.Int, maGhe);
-
-      return `@${tenThamSo}`;
-    });
-
-    const check = await requestCheck.query(`
-      SELECT MaGhe
-      FROM ChiTietDatVe WITH (UPDLOCK, HOLDLOCK)
-      WHERE MaSuatChieu = @MaSuatChieu
-        AND MaGhe IN (${thamSoCheck.join(",")})
-    `);
-
-    if (check.recordset.length > 0) {
-      await transaction.rollback();
+    if (check.rows.length > 0) {
+      await client.query("ROLLBACK");
+      transactionStarted = false;
 
       return res.status(409).json({
         success: false,
@@ -1649,14 +1645,13 @@ app.post("/api/datve", async (req, res) => {
       });
     }
 
-    // Tính tổng tiền ghế theo GiaGhe
-    const tongTienGhe = ketQuaGhe.recordset.reduce(
+    // Tính tổng tiền ghế theo giá trong database
+    const tongTienGhe = ketQuaGhe.rows.reduce(
       (tong, item) => tong + Number(item.Gia),
       0,
     );
 
-    // kiểm tra và tính tiền dịch vụ
-
+    // Kiểm tra và tính tiền dịch vụ
     const danhSachDichVu = Array.isArray(dichVu) ? dichVu : [];
 
     const tongSoLuongDichVu = danhSachDichVu.reduce(
@@ -1689,22 +1684,23 @@ app.post("/api/datve", async (req, res) => {
         throw new Error("Thông tin dịch vụ không hợp lệ!");
       }
 
-      // Lấy giá dịch vụ trực tiếp từ SQL
-      const ketQuaDichVu = await new sql.Request(transaction).input(
-        "MaDichVu",
-        sql.Int,
-        maDichVu,
-      ).query(`
-      SELECT MaDichVu, Gia
-      FROM DichVu
-      WHERE MaDichVu = @MaDichVu
-    `);
+      // Lấy giá dịch vụ trực tiếp từ PostgreSQL
+      const ketQuaDichVu = await client.query(
+        `
+        SELECT
+          "MaDichVu",
+          "Gia"
+        FROM "DichVu"
+        WHERE "MaDichVu" = $1
+        `,
+        [maDichVu],
+      );
 
-      if (ketQuaDichVu.recordset.length === 0) {
+      if (ketQuaDichVu.rows.length === 0) {
         throw new Error(`Không tìm thấy dịch vụ có mã ${maDichVu}!`);
       }
 
-      const donGia = Number(ketQuaDichVu.recordset[0].Gia);
+      const donGia = Number(ketQuaDichVu.rows[0].Gia);
 
       if (!Number.isFinite(donGia) || donGia < 0) {
         throw new Error("Giá dịch vụ không hợp lệ!");
@@ -1719,72 +1715,69 @@ app.post("/api/datve", async (req, res) => {
       });
     }
 
+    // Tính tổng tiền thực tế từ database
     const tongTienThucTe = tongTienGhe + tongTienDichVu;
 
     // Tạo đơn đặt vé
-    const datVe = await new sql.Request(transaction)
-      .input("MaTaiKhoan", sql.Int, Number(maTaiKhoan))
-      .input("MaSuatChieu", sql.Int, Number(maSuatChieu))
-      .input("TongTien", sql.Decimal(12, 2), tongTienThucTe)
-      .input("PhuongThucThanhToan", sql.NVarChar(50), phuongThucThanhToan)
-      .query(`
-        INSERT INTO DatVe
-        (
-          MaTaiKhoan,
-          MaSuatChieu,
-          TongTien,
-          PhuongThucThanhToan
-        )
-        OUTPUT INSERTED.MaDatVe
-        VALUES
-        (
-          @MaTaiKhoan,
-          @MaSuatChieu,
-          @TongTien,
-          @PhuongThucThanhToan
-        )
-      `);
+    const datVe = await client.query(
+      `
+      INSERT INTO "DatVe"
+      (
+        "MaTaiKhoan",
+        "MaSuatChieu",
+        "TongTien",
+        "PhuongThucThanhToan"
+      )
+      VALUES ($1, $2, $3, $4)
+      RETURNING "MaDatVe"
+      `,
+      [
+        Number(maTaiKhoan),
+        Number(maSuatChieu),
+        tongTienThucTe,
+        phuongThucThanhToan,
+      ],
+    );
 
-    const maDatVe = datVe.recordset[0].MaDatVe;
+    const maDatVe = datVe.rows[0].MaDatVe;
 
-    // Thêm chi tiết ghế với giá lấy từ database
-    for (const item of ketQuaGhe.recordset) {
-      await new sql.Request(transaction)
-        .input("MaDatVe", sql.Int, maDatVe)
-        .input("MaSuatChieu", sql.Int, Number(maSuatChieu))
-        .input("MaGhe", sql.Int, item.MaGhe)
-        .input("DonGia", sql.Decimal(12, 2), item.Gia).query(`
-          INSERT INTO ChiTietDatVe
-          (
-            MaDatVe,
-            MaSuatChieu,
-            MaGhe,
-            DonGia
-          )
-          VALUES
-          (
-            @MaDatVe,
-            @MaSuatChieu,
-            @MaGhe,
-            @DonGia
-          )
-        `);
+    // Thêm chi tiết ghế
+    for (const item of ketQuaGhe.rows) {
+      await client.query(
+        `
+        INSERT INTO "ChiTietDatVe"
+        (
+          "MaDatVe",
+          "MaSuatChieu",
+          "MaGhe",
+          "DonGia"
+        )
+        VALUES ($1, $2, $3, $4)
+        `,
+        [maDatVe, Number(maSuatChieu), item.MaGhe, item.Gia],
+      );
     }
 
+    // Thêm chi tiết dịch vụ
     for (const dv of danhSachDichVuHopLe) {
-      await new sql.Request(transaction)
-        .input("MaDatVe", sql.Int, maDatVe)
-        .input("MaDichVu", sql.Int, dv.maDichVu)
-        .input("SoLuong", sql.Int, dv.soLuong)
-        .input("DonGia", sql.Decimal(12, 2), dv.donGia).query(`
-      INSERT INTO ChiTietDichVu
-      (MaDatVe, MaDichVu, SoLuong, DonGia)
-      VALUES
-      (@MaDatVe, @MaDichVu, @SoLuong, @DonGia)
-    `);
+      await client.query(
+        `
+        INSERT INTO "ChiTietDichVu"
+        (
+          "MaDatVe",
+          "MaDichVu",
+          "SoLuong",
+          "DonGia"
+        )
+        VALUES ($1, $2, $3, $4)
+        `,
+        [maDatVe, dv.maDichVu, dv.soLuong, dv.donGia],
+      );
     }
 
-    await transaction.commit();
+    // Hoàn tất transaction
+    await client.query("COMMIT");
+    transactionStarted = false;
 
     return res.json({
       success: true,
@@ -1795,12 +1788,20 @@ app.post("/api/datve", async (req, res) => {
   } catch (error) {
     console.error("LỖI ĐẶT VÉ:", error);
 
-    if (transaction && transaction._aborted !== true) {
+    if (client && transactionStarted) {
       try {
-        await transaction.rollback();
+        await client.query("ROLLBACK");
       } catch (rollbackError) {
         console.error("Lỗi rollback:", rollbackError);
       }
+    }
+
+    // PostgreSQL: vi phạm UNIQUE
+    if (error.code === "23505") {
+      return res.status(409).json({
+        success: false,
+        message: "Có ghế đã được người khác đặt trước!",
+      });
     }
 
     return res.status(500).json({
@@ -1808,23 +1809,25 @@ app.post("/api/datve", async (req, res) => {
       message: "Đặt vé thất bại!",
       error: error.message,
     });
+  } finally {
+    if (client) {
+      client.release();
+    }
   }
 });
 
 app.get("/api/phongchieu", async (req, res) => {
   try {
-    const pool = await poolPromise;
-
-    const result = await pool.request().query(`
+    const result = await pool.query(`
       SELECT
-        MaPhong,
-        TenPhong,
-        SoLuongGhe
-      FROM PhongChieu
-      ORDER BY MaPhong
+        "MaPhong",
+        "TenPhong",
+        "SoLuongGhe"
+      FROM "PhongChieu"
+      ORDER BY "MaPhong" ASC
     `);
 
-    res.json(result.recordset);
+    res.json(result.rows);
   } catch (error) {
     console.error("LỖI LẤY PHÒNG:", error);
 
@@ -1844,77 +1847,70 @@ app.post("/api/suatchieu", async (req, res) => {
       });
     }
 
-    const pool = await poolPromise;
-    // kiểm tra xem phim có tồn tại hay không
+    // Kiểm tra phim có tồn tại hay không
+    const checkPhim = await pool.query(
+      `
+      SELECT "TenPhim"
+      FROM "Phim"
+      WHERE "TenPhim" = $1
+      `,
+      [tenPhim],
+    );
 
-    const checkPhim = await pool
-      .request()
-      .input("TenPhim", sql.NVarChar(255), tenPhim).query(`
-        SELECT TenPhim
-        FROM Phim
-        WHERE TenPhim = @TenPhim
-      `);
-
-    if (checkPhim.recordset.length === 0) {
+    if (checkPhim.rows.length === 0) {
       return res.status(404).json({
         message: "Không tìm thấy phim!",
       });
     }
 
-    // kiểm tra phòng có tồn tại hay k
+    // Kiểm tra phòng có tồn tại hay không
+    const checkPhong = await pool.query(
+      `
+      SELECT "MaPhong"
+      FROM "PhongChieu"
+      WHERE "MaPhong" = $1
+      `,
+      [Number(maPhong)],
+    );
 
-    const checkPhong = await pool.request().input("MaPhong", sql.Int, maPhong)
-      .query(`
-        SELECT MaPhong
-        FROM PhongChieu
-        WHERE MaPhong = @MaPhong
-      `);
-
-    if (checkPhong.recordset.length === 0) {
+    if (checkPhong.rows.length === 0) {
       return res.status(404).json({
         message: "Không tìm thấy phòng chiếu!",
       });
     }
 
-    const checkTrung = await pool
-      .request()
-      .input("MaPhong", sql.Int, maPhong)
-      .input("NgayChieu", sql.Date, ngayChieu)
-      .input("GioChieu", sql.Time, gioChieu).query(`
-        SELECT MaSuatChieu
-        FROM SuatChieu
-        WHERE MaPhong = @MaPhong
-        AND NgayChieu = @NgayChieu
-        AND GioChieu = @GioChieu
-      `);
+    // Kiểm tra phòng đã có suất chiếu trùng thời gian chưa
+    const checkTrung = await pool.query(
+      `
+      SELECT "MaSuatChieu"
+      FROM "SuatChieu"
+      WHERE "MaPhong" = $1
+        AND "NgayChieu" = $2
+        AND "GioChieu" = $3
+      `,
+      [Number(maPhong), ngayChieu, gioChieu],
+    );
 
-    if (checkTrung.recordset.length > 0) {
+    if (checkTrung.rows.length > 0) {
       return res.status(409).json({
         message: "Phòng này đã có suất chiếu vào thời gian này!",
       });
     }
 
-    await pool
-      .request()
-      .input("TenPhim", sql.NVarChar(255), tenPhim)
-      .input("MaPhong", sql.Int, maPhong)
-      .input("NgayChieu", sql.Date, ngayChieu)
-      .input("GioChieu", sql.Time, gioChieu).query(`
-        INSERT INTO SuatChieu
-        (
-          TenPhim,
-          MaPhong,
-          NgayChieu,
-          GioChieu
-        )
-        VALUES
-        (
-          @TenPhim,
-          @MaPhong,
-          @NgayChieu,
-          @GioChieu
-        )
-      `);
+    // Thêm suất chiếu
+    await pool.query(
+      `
+      INSERT INTO "SuatChieu"
+      (
+        "TenPhim",
+        "MaPhong",
+        "NgayChieu",
+        "GioChieu"
+      )
+      VALUES ($1, $2, $3, $4)
+      `,
+      [tenPhim, Number(maPhong), ngayChieu, gioChieu],
+    );
 
     res.json({
       success: true,
@@ -1929,42 +1925,52 @@ app.post("/api/suatchieu", async (req, res) => {
     });
   }
 });
+
 app.delete("/api/suatchieu/:maSuatChieu", async (req, res) => {
   try {
     const maSuatChieu = Number(req.params.maSuatChieu);
 
-    if (!maSuatChieu) {
+    if (!Number.isInteger(maSuatChieu) || maSuatChieu <= 0) {
       return res.status(400).json({
         message: "Mã suất chiếu không hợp lệ!",
       });
     }
 
-    const pool = await poolPromise;
+    // Kiểm tra suất chiếu đã có vé chưa
+    const checkVe = await pool.query(
+      `
+      SELECT "MaDatVe"
+      FROM "DatVe"
+      WHERE "MaSuatChieu" = $1
+      LIMIT 1
+      `,
+      [maSuatChieu],
+    );
 
-    // kiểm tra đã có vé chưa
-
-    const checkVe = await pool
-      .request()
-      .input("MaSuatChieu", sql.Int, maSuatChieu).query(`
-        SELECT MaDatVe
-        FROM DatVe
-        WHERE MaSuatChieu = @MaSuatChieu
-      `);
-
-    if (checkVe.recordset.length > 0) {
+    if (checkVe.rows.length > 0) {
       return res.status(409).json({
         message: "Không thể xóa suất chiếu vì đã có người đặt vé!",
       });
     }
 
-    await pool.request().input("MaSuatChieu", sql.Int, maSuatChieu).query(`
-        DELETE FROM SuatChieu
-        WHERE MaSuatChieu = @MaSuatChieu
-      `);
+    // Xóa suất chiếu
+    const result = await pool.query(
+      `
+      DELETE FROM "SuatChieu"
+      WHERE "MaSuatChieu" = $1
+      RETURNING "MaSuatChieu"
+      `,
+      [maSuatChieu],
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({
+        message: "Không tìm thấy suất chiếu!",
+      });
+    }
 
     res.json({
       success: true,
-
       message: "Xóa suất chiếu thành công!",
     });
   } catch (error) {
@@ -1972,7 +1978,6 @@ app.delete("/api/suatchieu/:maSuatChieu", async (req, res) => {
 
     res.status(500).json({
       message: "Không thể xóa suất chiếu",
-
       error: error.message,
     });
   }
@@ -2120,18 +2125,17 @@ app.put("/api/phim/:tenphim/trangthai", async (req, res) => {
       });
     }
 
-    const pool = await poolPromise;
+    const result = await pool.query(
+      `
+      UPDATE "Phim"
+      SET "TrangThai" = $1
+      WHERE "TenPhim" = $2
+      RETURNING "TenPhim"
+      `,
+      [TrangThai, tenPhim],
+    );
 
-    const result = await pool
-      .request()
-      .input("TenPhim", sql.NVarChar(255), tenPhim)
-      .input("TrangThai", sql.NVarChar(50), TrangThai).query(`
-        UPDATE Phim
-        SET TrangThai = @TrangThai
-        WHERE TenPhim = @TenPhim
-      `);
-
-    if (result.rowsAffected[0] === 0) {
+    if (result.rows.length === 0) {
       return res.status(404).json({
         message: "Không tìm thấy phim!",
       });
@@ -2149,8 +2153,10 @@ app.put("/api/phim/:tenphim/trangthai", async (req, res) => {
     });
   }
 });
+
 // thể loại
 // Lấy danh sách thể loại
+
 app.get("/api/theloai", async (req, res) => {
   try {
     const result = await pool.query(`
@@ -2313,6 +2319,7 @@ app.delete("/api/theloai/:id", async (req, res) => {
   }
 });
 //them tk
+
 app.post("/api/taikhoan", async (req, res) => {
   try {
     const { HoTen, SoDienThoai, MatKhau } = req.body;
@@ -2324,49 +2331,47 @@ app.post("/api/taikhoan", async (req, res) => {
       });
     }
 
-    // Kết nối SQL Server
-    const pool = await poolPromise;
-
     // Kiểm tra số điện thoại đã tồn tại
-    const checkAccount = await pool
-      .request()
-      .input("SoDienThoai", sql.NVarChar(20), SoDienThoai).query(`
-        SELECT MaTaiKhoan
-        FROM TaiKhoan
-        WHERE SoDienThoai = @SoDienThoai
-      `);
+    const checkAccount = await pool.query(
+      `
+      SELECT "MaTaiKhoan"
+      FROM "TaiKhoan"
+      WHERE "SoDienThoai" = $1
+      `,
+      [SoDienThoai],
+    );
 
-    if (checkAccount.recordset.length > 0) {
+    if (checkAccount.rows.length > 0) {
       return res.status(400).json({
         message: "Số điện thoại đã tồn tại!",
       });
     }
 
     // Thêm tài khoản
-    await pool
-      .request()
-      .input("HoTen", sql.NVarChar(100), HoTen)
-      .input("SoDienThoai", sql.NVarChar(20), SoDienThoai)
-      .input("MatKhau", sql.NVarChar(255), MatKhau).query(`
-        INSERT INTO TaiKhoan
-        (
-          HoTen,
-          SoDienThoai,
-          MatKhau
-        )
-        VALUES
-        (
-          @HoTen,
-          @SoDienThoai,
-          @MatKhau
-        )
-      `);
+    await pool.query(
+      `
+      INSERT INTO "TaiKhoan"
+      (
+        "HoTen",
+        "SoDienThoai",
+        "MatKhau"
+      )
+      VALUES ($1, $2, $3)
+      `,
+      [HoTen, SoDienThoai, MatKhau],
+    );
 
     res.json({
       message: "Thêm tài khoản thành công!",
     });
   } catch (error) {
     console.error("LỖI THÊM TÀI KHOẢN:", error);
+
+    if (error.code === "23505") {
+      return res.status(400).json({
+        message: "Số điện thoại đã tồn tại!",
+      });
+    }
 
     res.status(500).json({
       message: "Lỗi khi thêm tài khoản!",
@@ -2377,65 +2382,63 @@ app.post("/api/taikhoan", async (req, res) => {
 
 app.get("/api/doanhthu", async (req, res) => {
   try {
-    const pool = await poolPromise;
-
-    const result = await pool.request().query(`
+    const result = await pool.query(`
       SELECT
-        p.TenPhim,
-        p.AnhPhim,
-        p.TrangThai,
+        p."TenPhim",
+        p."AnhPhim",
+        p."TrangThai",
 
-        ISNULL(ve.SoVeBan, 0) AS SoVeBan,
+        COALESCE(ve."SoVeBan", 0) AS "SoVeBan",
 
-        ISNULL(dt.TongDoanhThu, 0) AS TongDoanhThu
+        COALESCE(dt."TongDoanhThu", 0) AS "TongDoanhThu"
 
-      FROM Phim p
+      FROM "Phim" p
 
       LEFT JOIN
       (
         -- ĐẾM SỐ VÉ
         SELECT
-          sc.TenPhim,
-          COUNT(cd.MaChiTiet) AS SoVeBan
+          sc."TenPhim",
+          COUNT(cd."MaChiTiet") AS "SoVeBan"
 
-        FROM SuatChieu sc
+        FROM "SuatChieu" sc
 
-        INNER JOIN DatVe dv
-          ON sc.MaSuatChieu = dv.MaSuatChieu
+        INNER JOIN "DatVe" dv
+          ON sc."MaSuatChieu" = dv."MaSuatChieu"
 
-        INNER JOIN ChiTietDatVe cd
-          ON dv.MaDatVe = cd.MaDatVe
+        INNER JOIN "ChiTietDatVe" cd
+          ON dv."MaDatVe" = cd."MaDatVe"
 
-        WHERE dv.TrangThai = N'Đã đặt'
+        WHERE dv."TrangThai" = 'Đã đặt'
 
-        GROUP BY sc.TenPhim
+        GROUP BY sc."TenPhim"
 
       ) ve
-        ON p.TenPhim = ve.TenPhim
+        ON p."TenPhim" = ve."TenPhim"
 
       LEFT JOIN
       (
         -- TÍNH DOANH THU
         SELECT
-          sc.TenPhim,
-          SUM(dv.TongTien) AS TongDoanhThu
+          sc."TenPhim",
+          SUM(dv."TongTien") AS "TongDoanhThu"
 
-        FROM SuatChieu sc
+        FROM "SuatChieu" sc
 
-        INNER JOIN DatVe dv
-          ON sc.MaSuatChieu = dv.MaSuatChieu
+        INNER JOIN "DatVe" dv
+          ON sc."MaSuatChieu" = dv."MaSuatChieu"
 
-        WHERE dv.TrangThai = N'Đã đặt'
+        WHERE dv."TrangThai" = 'Đã đặt'
 
-        GROUP BY sc.TenPhim
+        GROUP BY sc."TenPhim"
 
       ) dt
-        ON p.TenPhim = dt.TenPhim
+        ON p."TenPhim" = dt."TenPhim"
 
-      ORDER BY p.TenPhim
+      ORDER BY p."TenPhim" ASC
     `);
 
-    res.json(result.recordset);
+    res.json(result.rows);
   } catch (error) {
     console.error("LỖI LẤY DOANH THU:", error);
 
@@ -2451,38 +2454,43 @@ app.put("/api/taikhoan/:id/matkhau", async (req, res) => {
     const maTaiKhoan = Number(req.params.id);
     const { MatKhau } = req.body;
 
+    if (!Number.isInteger(maTaiKhoan) || maTaiKhoan <= 0) {
+      return res.status(400).json({
+        message: "Mã tài khoản không hợp lệ!",
+      });
+    }
+
     if (!MatKhau || MatKhau.trim() === "") {
       return res.status(400).json({
         message: "Mật khẩu không được để trống!",
       });
     }
 
-    const pool = await poolPromise;
-
     // Kiểm tra tài khoản có tồn tại không
-    const checkAccount = await pool
-      .request()
-      .input("MaTaiKhoan", sql.Int, maTaiKhoan).query(`
-        SELECT MaTaiKhoan, HoTen
-        FROM TaiKhoan
-        WHERE MaTaiKhoan = @MaTaiKhoan
-      `);
+    const checkAccount = await pool.query(
+      `
+      SELECT "MaTaiKhoan", "HoTen"
+      FROM "TaiKhoan"
+      WHERE "MaTaiKhoan" = $1
+      `,
+      [maTaiKhoan],
+    );
 
-    if (checkAccount.recordset.length === 0) {
+    if (checkAccount.rows.length === 0) {
       return res.status(404).json({
         message: "Không tìm thấy tài khoản!",
       });
     }
 
     // Cập nhật mật khẩu
-    await pool
-      .request()
-      .input("MaTaiKhoan", sql.Int, maTaiKhoan)
-      .input("MatKhau", sql.NVarChar(255), MatKhau).query(`
-        UPDATE TaiKhoan
-        SET MatKhau = @MatKhau
-        WHERE MaTaiKhoan = @MaTaiKhoan
-      `);
+    await pool.query(
+      `
+      UPDATE "TaiKhoan"
+      SET "MatKhau" = $1
+      WHERE "MaTaiKhoan" = $2
+      `,
+      [MatKhau, maTaiKhoan],
+    );
 
     res.json({
       message: "Đổi mật khẩu thành công!",
@@ -2501,61 +2509,60 @@ app.get("/api/phim/:tenPhim", async (req, res) => {
   try {
     const { tenPhim } = req.params;
 
-    const pool = await poolPromise;
+    const result = await pool.query(
+      `
+      SELECT
+        p."AnhPhim",
+        p."TenPhim",
+        p."DaoDien",
+        p."DienVien",
 
-    const result = await pool
-      .request()
-      .input("TenPhim", sql.NVarChar(255), tenPhim).query(`
-        SELECT
-          p.AnhPhim,
-          p.TenPhim,
-          p.DaoDien,
-          p.DienVien,
+        STRING_AGG(
+          tl."TenTheLoai",
+          ', '
+        ) AS "TheLoai",
 
-          STRING_AGG(
-            tl.TenTheLoai,
-            N', '
-          ) AS TheLoai,
+        p."KhoiChieu",
+        p."ThoiLuong",
+        p."Ngonngu",
+        p."rated",
+        p."noidung",
+        p."Trailer",
+        p."TrangThai"
 
-          p.KhoiChieu,
-          p.ThoiLuong,
-          p.Ngonngu,
-          p.rated,
-          p.noidung,
-          p.Trailer,
-          p.TrangThai
+      FROM "Phim" p
 
-        FROM Phim p
+      LEFT JOIN "Phim_TheLoai" ptl
+        ON p."TenPhim" = ptl."TenPhim"
 
-        LEFT JOIN Phim_TheLoai ptl
-          ON p.TenPhim = ptl.TenPhim
+      LEFT JOIN "TheLoai" tl
+        ON ptl."MaTheLoai" = tl."MaTheLoai"
 
-        LEFT JOIN TheLoai tl
-          ON ptl.MaTheLoai = tl.MaTheLoai
+      WHERE p."TenPhim" = $1
 
-        WHERE p.TenPhim = @TenPhim
+      GROUP BY
+        p."AnhPhim",
+        p."TenPhim",
+        p."DaoDien",
+        p."DienVien",
+        p."KhoiChieu",
+        p."ThoiLuong",
+        p."Ngonngu",
+        p."rated",
+        p."noidung",
+        p."Trailer",
+        p."TrangThai"
+      `,
+      [tenPhim],
+    );
 
-        GROUP BY
-          p.AnhPhim,
-          p.TenPhim,
-          p.DaoDien,
-          p.DienVien,
-          p.KhoiChieu,
-          p.ThoiLuong,
-          p.Ngonngu,
-          p.rated,
-          p.noidung,
-          p.Trailer,
-          p.TrangThai
-      `);
-
-    if (result.recordset.length === 0) {
+    if (result.rows.length === 0) {
       return res.status(404).json({
         message: "Không tìm thấy phim!",
       });
     }
 
-    res.json(result.recordset[0]);
+    res.json(result.rows[0]);
   } catch (error) {
     console.error("LỖI LẤY CHI TIẾT PHIM:", error);
 
@@ -2565,19 +2572,21 @@ app.get("/api/phim/:tenPhim", async (req, res) => {
     });
   }
 });
+
 app.get("/api/phim/:tenPhim/theloai", async (req, res) => {
   try {
     const { tenPhim } = req.params;
 
-    const result = await pool
-      .request()
-      .input("TenPhim", sql.NVarChar(255), tenPhim).query(`
-        SELECT MaTheLoai
-        FROM Phim_TheLoai
-        WHERE TenPhim = @TenPhim
-      `);
+    const result = await pool.query(
+      `
+      SELECT "MaTheLoai"
+      FROM "Phim_TheLoai"
+      WHERE "TenPhim" = $1
+      `,
+      [tenPhim],
+    );
 
-    const maTheLoai = result.recordset.map((item) => item.MaTheLoai);
+    const maTheLoai = result.rows.map((item) => item.MaTheLoai);
 
     res.json(maTheLoai);
   } catch (error) {
@@ -2588,13 +2597,12 @@ app.get("/api/phim/:tenPhim/theloai", async (req, res) => {
     });
   }
 });
+
 app.put("/api/phim/:tenPhim", async (req, res) => {
-  let transaction;
+  let client;
+  let transactionStarted = false;
 
   try {
-    const pool = await poolPromise;
-
-    transaction = new sql.Transaction(pool);
     const { tenPhim } = req.params;
 
     const {
@@ -2622,39 +2630,44 @@ app.put("/api/phim/:tenPhim", async (req, res) => {
       });
     }
 
-    await transaction.begin();
+    // Kết nối và bắt đầu transaction
+    client = await pool.connect();
+    await client.query("BEGIN");
+    transactionStarted = true;
 
-    const checkMovie = await new sql.Request(transaction).input(
-      "TenPhimCu",
-      sql.NVarChar(255),
-      tenPhim,
-    ).query(`
-          SELECT TenPhim
-          FROM Phim
-          WHERE TenPhim = @TenPhimCu
-        `);
+    // Kiểm tra phim cũ
+    const checkMovie = await client.query(
+      `
+      SELECT "TenPhim"
+      FROM "Phim"
+      WHERE "TenPhim" = $1
+      `,
+      [tenPhim],
+    );
 
-    if (checkMovie.recordset.length === 0) {
-      await transaction.rollback();
+    if (checkMovie.rows.length === 0) {
+      await client.query("ROLLBACK");
+      transactionStarted = false;
 
       return res.status(404).json({
         message: "Không tìm thấy phim!",
       });
     }
 
+    // Kiểm tra tên phim mới có bị trùng không
     if (TenPhim !== tenPhim) {
-      const checkNewName = await new sql.Request(transaction).input(
-        "TenPhimMoi",
-        sql.NVarChar(255),
-        TenPhim,
-      ).query(`
-            SELECT TenPhim
-            FROM Phim
-            WHERE TenPhim = @TenPhimMoi
-          `);
+      const checkNewName = await client.query(
+        `
+        SELECT "TenPhim"
+        FROM "Phim"
+        WHERE "TenPhim" = $1
+        `,
+        [TenPhim],
+      );
 
-      if (checkNewName.recordset.length > 0) {
-        await transaction.rollback();
+      if (checkNewName.rows.length > 0) {
+        await client.query("ROLLBACK");
+        transactionStarted = false;
 
         return res.status(400).json({
           message: "Tên phim mới đã tồn tại!",
@@ -2662,97 +2675,90 @@ app.put("/api/phim/:tenPhim", async (req, res) => {
       }
     }
 
-    await new sql.Request(transaction).input(
-      "TenPhimCu",
-      sql.NVarChar(255),
-      tenPhim,
-    ).query(`
-        DELETE FROM Phim_TheLoai
-        WHERE TenPhim = @TenPhimCu
-      `);
+    // Xóa thể loại cũ
+    await client.query(
+      `
+      DELETE FROM "Phim_TheLoai"
+      WHERE "TenPhim" = $1
+      `,
+      [tenPhim],
+    );
 
-    await new sql.Request(transaction)
+    // Cập nhật thông tin phim
+    await client.query(
+      `
+      UPDATE "Phim"
+      SET
+        "TenPhim" = $1,
+        "AnhPhim" = $2,
+        "DaoDien" = $3,
+        "DienVien" = $4,
+        "KhoiChieu" = $5,
+        "ThoiLuong" = $6,
+        "Ngonngu" = $7,
+        "rated" = $8,
+        "noidung" = $9
+      WHERE "TenPhim" = $10
+      `,
+      [
+        TenPhim,
+        AnhPhim,
+        DaoDien,
+        DienVien,
+        KhoiChieu || null,
+        ThoiLuong || null,
+        Ngonngu,
+        rated,
+        noidung,
+        tenPhim,
+      ],
+    );
 
-      .input("TenPhimCu", sql.NVarChar(255), tenPhim)
-
-      .input("TenPhimMoi", sql.NVarChar(255), TenPhim)
-
-      .input("AnhPhim", sql.NVarChar(500), AnhPhim)
-
-      .input("DaoDien", sql.NVarChar(255), DaoDien)
-
-      .input("DienVien", sql.NVarChar(500), DienVien)
-
-      .input("KhoiChieu", sql.Date, KhoiChieu || null)
-
-      .input("ThoiLuong", sql.Int, ThoiLuong || null)
-
-      .input("Ngonngu", sql.NVarChar(100), Ngonngu)
-
-      .input("rated", sql.NVarChar(50), rated)
-
-      .input("noidung", sql.NVarChar(sql.MAX), noidung).query(`
-        UPDATE Phim
-
-        SET
-          TenPhim = @TenPhimMoi,
-          AnhPhim = @AnhPhim,
-          DaoDien = @DaoDien,
-          DienVien = @DienVien,
-          KhoiChieu = @KhoiChieu,
-          ThoiLuong = @ThoiLuong,
-          Ngonngu = @Ngonngu,
-          rated = @rated,
-          noidung = @noidung
-
-        WHERE
-          TenPhim = @TenPhimCu
-      `);
-
+    // Thêm lại các thể loại
     for (const maTheLoai of MaTheLoai) {
-      await new sql.Request(transaction)
-
-        .input("TenPhim", sql.NVarChar(255), TenPhim)
-
-        .input("MaTheLoai", sql.Int, maTheLoai).query(`
-          INSERT INTO Phim_TheLoai
-          (
-            TenPhim,
-            MaTheLoai
-          )
-
-          VALUES
-          (
-            @TenPhim,
-            @MaTheLoai
-          )
-        `);
+      await client.query(
+        `
+        INSERT INTO "Phim_TheLoai"
+        (
+          "TenPhim",
+          "MaTheLoai"
+        )
+        VALUES ($1, $2)
+        `,
+        [TenPhim, Number(maTheLoai)],
+      );
     }
 
-    await transaction.commit();
+    // Hoàn tất transaction
+    await client.query("COMMIT");
+    transactionStarted = false;
 
     res.json({
       message: "Cập nhật phim thành công!",
     });
   } catch (error) {
-    console.error(error);
+    console.error("LỖI CẬP NHẬT PHIM:", error);
 
-    try {
-      await transaction.rollback();
-    } catch (rollbackError) {
-      console.error(rollbackError);
+    if (client && transactionStarted) {
+      try {
+        await client.query("ROLLBACK");
+      } catch (rollbackError) {
+        console.error("LỖI ROLLBACK:", rollbackError);
+      }
     }
 
     res.status(500).json({
       message: "Lỗi server khi cập nhật phim!",
     });
+  } finally {
+    if (client) {
+      client.release();
+    }
   }
 });
 
 app.get("/api/ai/suat-chieu", async (req, res) => {
   try {
-    const pool = await poolPromise;
-
     const tenPhim = (req.query.tenPhim || "").trim();
     const ngay = (req.query.ngay || "").trim();
 
@@ -2763,43 +2769,48 @@ app.get("/api/ai/suat-chieu", async (req, res) => {
       });
     }
 
-    const request = pool
-      .request()
-      .input("tenPhim", sql.NVarChar(255), `%${tenPhim}%`);
+    let query = `
+      SELECT
+        sc."MaSuatChieu",
+        sc."TenPhim",
+        sc."NgayChieu",
+        sc."GioChieu",
+        pc."MaPhong",
+        pc."TenPhong",
+        pc."SoLuongGhe"
+      FROM "SuatChieu" sc
+      JOIN "PhongChieu" pc
+        ON sc."MaPhong" = pc."MaPhong"
+      WHERE
+        ($1 = '' OR sc."TenPhim" ILIKE $2)
+    `;
 
-    let dieuKienNgay = "";
+    const params = [tenPhim, `%${tenPhim}%`];
 
     if (ngay) {
-      request.input("ngay", sql.Date, ngay);
-      dieuKienNgay = "AND sc.NgayChieu = @ngay";
+      query += `
+        AND sc."NgayChieu" = $3
+      `;
+      params.push(ngay);
     } else {
-      dieuKienNgay = "AND sc.NgayChieu >= CAST(GETDATE() AS DATE)";
+      query += `
+        AND sc."NgayChieu" >= CURRENT_DATE
+      `;
     }
 
-    const result = await request.query(`
-            SELECT
-                sc.MaSuatChieu,
-                sc.TenPhim,
-                sc.NgayChieu,
-                sc.GioChieu,
-                pc.MaPhong,
-                pc.TenPhong,
-                pc.SoLuongGhe
-            FROM SuatChieu sc
-            JOIN PhongChieu pc
-                ON sc.MaPhong = pc.MaPhong
-            WHERE
-                (@tenPhim = N'%%' OR sc.TenPhim LIKE @tenPhim)
-                ${dieuKienNgay}
-            ORDER BY sc.NgayChieu, sc.GioChieu;
-        `);
+    query += `
+      ORDER BY sc."NgayChieu", sc."GioChieu"
+    `;
+
+    const result = await pool.query(query, params);
 
     res.json({
       success: true,
-      data: result.recordset,
+      data: result.rows,
     });
   } catch (error) {
     console.error("Lỗi API suất chiếu:", error);
+
     res.status(500).json({
       success: false,
       message: "Không thể tra cứu suất chiếu.",
@@ -2818,30 +2829,37 @@ app.get("/api/ai/ghe-trong", async (req, res) => {
       });
     }
 
-    const pool = await poolPromise;
+    const result = await pool.query(
+      `
+      SELECT
+        g."MaGhe",
+        g."SoGhe",
+        hg."LoaiGhe",
+        CASE
+          WHEN ctdv."MaGhe" IS NULL THEN 'Trống'
+          ELSE 'Đã đặt'
+        END AS "TrangThai"
 
-    const result = await pool
-      .request()
-      .input("maSuatChieu", sql.Int, maSuatChieu).query(`
-                SELECT
-                    g.MaGhe,
-                    g.SoGhe,
-                    g.LoaiGhe,
-                    CASE
-                        WHEN ctdv.MaGhe IS NULL THEN N'Trống'
-                        ELSE N'Đã đặt'
-                    END AS TrangThai
-                FROM SuatChieu sc
-                JOIN Ghe g
-                    ON g.MaPhong = sc.MaPhong
-                LEFT JOIN ChiTietDatVe ctdv
-                    ON ctdv.MaGhe = g.MaGhe
-                    AND ctdv.MaSuatChieu = sc.MaSuatChieu
-                WHERE sc.MaSuatChieu = @maSuatChieu
-                ORDER BY g.MaGhe;
-            `);
+      FROM "SuatChieu" sc
 
-    if (result.recordset.length === 0) {
+      JOIN "Ghe" g
+        ON g."MaPhong" = sc."MaPhong"
+
+      LEFT JOIN "HangGhe" hg
+        ON g."MaHang" = hg."MaHang"
+
+      LEFT JOIN "ChiTietDatVe" ctdv
+        ON ctdv."MaGhe" = g."MaGhe"
+        AND ctdv."MaSuatChieu" = sc."MaSuatChieu"
+
+      WHERE sc."MaSuatChieu" = $1
+
+      ORDER BY g."MaGhe"
+      `,
+      [maSuatChieu],
+    );
+
+    if (result.rows.length === 0) {
       return res.status(404).json({
         success: false,
         message: "Không tìm thấy suất chiếu hoặc ghế.",
@@ -2850,13 +2868,13 @@ app.get("/api/ai/ghe-trong", async (req, res) => {
 
     res.json({
       success: true,
-      data: result.recordset,
-      tongSoGhe: result.recordset.length,
-      soGheTrong: result.recordset.filter((g) => g.TrangThai === "Trống")
-        .length,
+      data: result.rows,
+      tongSoGhe: result.rows.length,
+      soGheTrong: result.rows.filter((g) => g.TrangThai === "Trống").length,
     });
   } catch (error) {
     console.error("Lỗi API ghế trống:", error);
+
     res.status(500).json({
       success: false,
       message: "Không thể kiểm tra ghế.",
@@ -2866,29 +2884,37 @@ app.get("/api/ai/ghe-trong", async (req, res) => {
 
 app.get("/api/ai/dich-vu", async (req, res) => {
   try {
-    const pool = await poolPromise;
-
     const [dichVu, nuoc] = await Promise.all([
-      pool.request().query(`
-                SELECT MaDichVu, TenDichVu, Gia
-                FROM DichVu
-                ORDER BY MaDichVu;
-            `),
+      pool.query(`
+        SELECT
+          "MaDichVu",
+          "TenDichVu",
+          "Gia"
+        FROM "DichVu"
+        ORDER BY "MaDichVu" ASC
+      `),
+
+      pool.query(`
+        SELECT *
+        FROM "Nuoc"
+      `),
     ]);
 
     res.json({
       success: true,
-      dichVu: dichVu.recordset,
-      nuoc: nuoc.recordset,
+      dichVu: dichVu.rows,
+      nuoc: nuoc.rows,
     });
   } catch (error) {
     console.error("Lỗi API dịch vụ:", error);
+
     res.status(500).json({
       success: false,
       message: "Không thể lấy thông tin dịch vụ.",
     });
   }
 });
+
 app.post("/api/ai/dat-ve", async (req, res) => {
   let client;
   let daBatDau = false;
