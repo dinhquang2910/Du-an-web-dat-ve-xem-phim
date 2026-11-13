@@ -71,7 +71,7 @@ if (
 
     aiUserInput.value = "";
 
-    const loadingMessage = addMessage("🤖 Mình đang suy nghĩ...", "bot");
+    const loadingMessage = addMessage(" Mình đang suy nghĩ...", "bot");
 
     aiSend.disabled = true;
     aiUserInput.disabled = true;
