@@ -6,10 +6,8 @@ const { pool } = require("./db");
 
 const app = express();
 
-// Frontend khách hàng
 app.use(express.static(path.join(__dirname, "../..")));
 
-// Frontend admin
 app.use("/admin", express.static(path.join(__dirname, "..")));
 //định dạng tiền
 const dinhDangTien = (value) => {
@@ -218,7 +216,6 @@ app.post("/api/phim", async (req, res) => {
 
     await client.query("BEGIN");
 
-    // Kiểm tra tên phim
     const checkMovie = await client.query(
       `
       SELECT "TenPhim"
@@ -236,7 +233,6 @@ app.post("/api/phim", async (req, res) => {
       });
     }
 
-    // Kiểm tra mã thể loại
     for (const maTheLoai of danhSachMaTheLoai) {
       const result = await client.query(
         `
@@ -255,8 +251,6 @@ app.post("/api/phim", async (req, res) => {
         });
       }
     }
-
-    // Thêm phim
     await client.query(
       `
       INSERT INTO "Phim"
@@ -287,8 +281,6 @@ app.post("/api/phim", async (req, res) => {
         Trailer.trim(),
       ],
     );
-
-    // Thêm thể loại cho phim
     for (const maTheLoai of danhSachMaTheLoai) {
       await client.query(
         `
@@ -399,7 +391,6 @@ app.delete("/api/phim/:tenPhim", async (req, res) => {
 
     await client.query("BEGIN");
 
-    // Kiểm tra phim tồn tại
     const checkPhim = await client.query(
       `
       SELECT "TenPhim"
@@ -416,8 +407,6 @@ app.delete("/api/phim/:tenPhim", async (req, res) => {
         message: "Không tìm thấy phim!",
       });
     }
-
-    // Kiểm tra phim đã có vé đặt chưa
     const checkVe = await client.query(
       `
       SELECT dv."MaDatVe"
@@ -438,7 +427,6 @@ app.delete("/api/phim/:tenPhim", async (req, res) => {
       });
     }
 
-    // Xóa suất chiếu
     await client.query(
       `
       DELETE FROM "SuatChieu"
@@ -447,7 +435,6 @@ app.delete("/api/phim/:tenPhim", async (req, res) => {
       [tenPhim],
     );
 
-    // Xóa liên kết thể loại
     await client.query(
       `
       DELETE FROM "Phim_TheLoai"
@@ -456,7 +443,6 @@ app.delete("/api/phim/:tenPhim", async (req, res) => {
       [tenPhim],
     );
 
-    // Xóa phim
     await client.query(
       `
       DELETE FROM "Phim"
@@ -576,730 +562,6 @@ app.get("/api/vemyt/:maTaiKhoan", async (req, res) => {
   }
 });
 
-//chat bot
-
-// app.post("/api/ai/chat", async (req, res) => {
-//   const batDau = Date.now();
-//   let timeoutId;
-
-//   // Định dạng ngày tháng
-//   const dinhDangNgay = (value) => {
-//     if (!value) return "Chưa có thông tin";
-
-//     const date = new Date(value);
-
-//     if (isNaN(date.getTime())) {
-//       return String(value);
-//     }
-
-//     return date.toLocaleDateString("vi-VN", {
-//       timeZone: "Asia/Ho_Chi_Minh",
-//     });
-//   };
-
-//   // Định dạng giờ chiếu
-//   const dinhDangGio = (value) => {
-//     if (!value) return "Chưa có thông tin";
-
-//     if (typeof value === "string") {
-//       return value.substring(0, 5);
-//     }
-
-//     const date = new Date(value);
-
-//     if (isNaN(date.getTime())) {
-//       return String(value);
-//     }
-
-//     return date.toLocaleTimeString("vi-VN", {
-//       timeZone: "Asia/Ho_Chi_Minh",
-//       hour: "2-digit",
-//       minute: "2-digit",
-//     });
-//   };
-
-//   // Nhận diện ngày hoặc tháng khách hàng muốn tìm suất chiếu
-//   const layKhoangNgay = (message) => {
-//     const hienTai = new Date();
-//     const namHienTai = hienTai.getFullYear();
-
-//     let ngay, thang, nam;
-
-//     // Dạng: 15/11/2026 hoặc 15-11-2026
-//     let match = message.match(/\b(\d{1,2})[/-](\d{1,2})[/-](\d{4})\b/);
-
-//     if (match) {
-//       ngay = Number(match[1]);
-//       thang = Number(match[2]);
-//       nam = Number(match[3]);
-//     } else {
-//       // Dạng: ngày 15 tháng 11 năm 2026
-//       // Dạng: tháng 12/2026
-//       match = message.match(/\btháng\s+(\d{1,2})[/-](\d{4})\b/i);
-
-//       if (match) {
-//         thang = Number(match[1]);
-//         nam = Number(match[2]);
-//       } else {
-//         // Dạng: tháng 11 năm 2026 hoặc tháng 11
-//         match = message.match(/tháng\s+(\d{1,2})(?:\s+năm\s+(\d{4}))?/i);
-
-//         if (match) {
-//           thang = Number(match[1]);
-//           nam = Number(match[2] || namHienTai);
-//         }
-//       }
-//     }
-
-//     if (!thang || thang < 1 || thang > 12 || !nam) {
-//       return null;
-//     }
-
-//     const dinhDangISO = (date) => {
-//       const y = date.getFullYear();
-//       const m = String(date.getMonth() + 1).padStart(2, "0");
-//       const d = String(date.getDate()).padStart(2, "0");
-
-//       return `${y}-${m}-${d}`;
-//     };
-
-//     // Tìm kiếm một ngày cụ thể
-//     if (ngay !== undefined) {
-//       const kiemTra = new Date(nam, thang - 1, ngay);
-
-//       if (
-//         kiemTra.getFullYear() !== nam ||
-//         kiemTra.getMonth() !== thang - 1 ||
-//         kiemTra.getDate() !== ngay
-//       ) {
-//         return null;
-//       }
-
-//       const ngayTiepTheo = new Date(nam, thang - 1, ngay + 1);
-
-//       return {
-//         tuNgay: dinhDangISO(kiemTra),
-//         denNgay: dinhDangISO(ngayTiepTheo),
-//       };
-//     }
-
-//     // Tìm kiếm toàn bộ một tháng
-//     return {
-//       tuNgay: dinhDangISO(new Date(nam, thang - 1, 1)),
-//       denNgay: dinhDangISO(new Date(nam, thang, 1)),
-//     };
-//   };
-
-//   try {
-//     console.log("\n CHATBOT ");
-
-//     const { message } = req.body;
-
-//     if (!message || typeof message !== "string" || !message.trim()) {
-//       return res.status(400).json({
-//         success: false,
-//         message: "Vui lòng nhập câu hỏi.",
-//       });
-//     }
-
-//     if (message.length > 1000) {
-//       return res.status(400).json({
-//         success: false,
-//         message: "Câu hỏi không được vượt quá 1000 ký tự.",
-//       });
-//     }
-
-//     // Trả lời cố định
-//     const cauHoiCoDinh = [
-//       {
-//         keywords: ["đặt vé như thế nào", "cách đặt vé", "hướng dẫn đặt vé"],
-//         answer:
-//           "Dạ, bạn có thể đặt vé bằng cách chọn phim, chọn suất chiếu, chọn ghế ngồi, chọn dịch vụ nếu muốn, sau đó tiến hành thanh toán ạ.",
-//       },
-//       {
-//         keywords: [
-//           "website có những gì",
-//           "chức năng website",
-//           "website hỗ trợ gì",
-//         ],
-//         answer:
-//           "Dạ, website của mình sinh ra với mục đích giúp người dùng xem thông tin chi tiết từng phim và đặt vé dễ dàng hơn ạ.",
-//       },
-//       {
-//         keywords: ["xin chào", "chào bạn", "hello"],
-//         answer:
-//           "Dạ, xin chào bạn! Mình là trợ lý AI của rạp phim. Bạn cần mình hỗ trợ gì ạ?",
-//       },
-//       {
-//         keywords: ["tạo ra bạn", "phát triển bạn"],
-//         answer:
-//           "Dạ, mình được tạo ra bởi Đinh Hồng Quang trong một dự án cá nhân",
-//       },
-//       {
-//         keywords: [
-//           "có bao nhiều phương thức thanh toán",
-//           "lựa chọn thanh toán",
-//         ],
-//         answer:
-//           "Dạ, Website hiện hỗ trợ 2 phương thức thanh toán: Thanh toán trực tuyến và Thanh toán tại quầy khi đến rạp ạ.",
-//       },
-//       {
-//         keywords: ["cảm ơn", "thanks", "thank you"],
-//         answer: "Dạ, rất vui được hỗ trợ bạn, Chúc bạn xem phim vui vẻ ạ ",
-//       },
-//     ];
-
-//     const tinNhan = message.trim().toLowerCase();
-
-//     // Kiểm tra khách hàng có yêu cầu tìm lịch/suất chiếu không
-//     const hoiLichChieu = /suất chiếu|lịch chiếu|chiếu|đang chiếu/.test(tinNhan);
-
-//     // Lấy khoảng ngày khách hàng yêu cầu
-//     const khoangNgay = hoiLichChieu ? layKhoangNgay(tinNhan) : null;
-
-//     console.log("Khoảng ngày tìm suất chiếu:", khoangNgay);
-
-//     // Tách từ khóa tìm kiếm phim
-//     const tachTuKhoaPhim = (message) => {
-//       let tuKhoa = message.toLowerCase();
-
-//       const cumTuLoaiBo = [
-//         "tìm kiếm phim",
-//         "tìm phim",
-//         "phim có chữ",
-//         "có chữ",
-//         "tên phim có",
-//         "phim tên",
-//         "chứa từ",
-//         "chứa chữ",
-//         "phim nào",
-//         "chứa",
-//       ];
-
-//       cumTuLoaiBo.forEach((cumTu) => {
-//         tuKhoa = tuKhoa.replace(new RegExp(cumTu, "gi"), " ");
-//       });
-
-//       return tuKhoa
-//         .replace(/[?!.,]/g, " ")
-//         .replace(/\s+/g, " ")
-//         .trim();
-//     };
-
-//     const tuKhoaPhim = tachTuKhoaPhim(tinNhan);
-
-//     console.log("Từ khóa tìm phim:", tuKhoaPhim);
-
-//     const cauTraLoiCoDinh = cauHoiCoDinh.find((item) =>
-//       item.keywords.some((keyword) => tinNhan.includes(keyword)),
-//     );
-
-//     if (cauTraLoiCoDinh) {
-//       return res.json({
-//         success: true,
-//         reply: cauTraLoiCoDinh.answer,
-//       });
-//     }
-
-//     // Xác định yêu cầu tìm phim theo độ tuổi
-//     let ratedValues = [];
-
-//     if (
-//       tinNhan.includes("không dành cho trẻ em") ||
-//       tinNhan.includes("không phù hợp với trẻ em") ||
-//       tinNhan.includes("không cho trẻ em")
-//     ) {
-//       ratedValues = ["T13", "T16", "T18"];
-//     } else if (
-//       tinNhan.includes("18+") ||
-//       tinNhan.includes("trên 18 tuổi") ||
-//       tinNhan.includes("từ 18 tuổi") ||
-//       tinNhan.includes("người lớn") ||
-//       tinNhan.includes("phim 18")
-//     ) {
-//       ratedValues = ["T18"];
-//     } else if (
-//       tinNhan.includes("16+") ||
-//       tinNhan.includes("từ 16 tuổi") ||
-//       tinNhan.includes("trên 16 tuổi") ||
-//       tinNhan.includes("phim 16")
-//     ) {
-//       ratedValues = ["T16", "T18"];
-//     } else if (
-//       tinNhan.includes("13+") ||
-//       tinNhan.includes("từ 13 tuổi") ||
-//       tinNhan.includes("trên 13 tuổi") ||
-//       tinNhan.includes("phim 13")
-//     ) {
-//       ratedValues = ["T13", "T16", "T18"];
-//     } else if (
-//       tinNhan.includes("trẻ em") ||
-//       tinNhan.includes("trẻ nhỏ") ||
-//       tinNhan.includes("thiếu nhi") ||
-//       tinNhan.includes("phim cho bé") ||
-//       tinNhan.includes("dưới 13 tuổi")
-//     ) {
-//       ratedValues = ["P", "K"];
-//     }
-
-//     console.log("Rated cần lọc:", ratedValues);
-//     // Tạo truy vấn PostgreSQL có tham số
-//     const params = [message.trim()];
-//     // Điều kiện tìm phim có suất chiếu trong ngày/tháng được yêu cầu
-//     let dieuKienSuatChieu = "FALSE";
-
-//     if (khoangNgay) {
-//       params.push(khoangNgay.tuNgay);
-//       const paramTuNgay = params.length;
-
-//       params.push(khoangNgay.denNgay);
-//       const paramDenNgay = params.length;
-
-//       dieuKienSuatChieu = `
-//     EXISTS (
-//       SELECT 1
-//       FROM "SuatChieu" sc
-//       WHERE sc."TenPhim" = p."TenPhim"
-//         AND sc."NgayChieu" >= $${paramTuNgay}::DATE
-//         AND sc."NgayChieu" < $${paramDenNgay}::DATE
-//     )
-//   `;
-//     }
-
-//     // Tách các từ khóa tìm tên phim
-//     const danhSachTuKhoa = tuKhoaPhim.split(" ").filter((tu) => tu.length >= 2);
-
-//     const dieuKienTenPhim = [];
-
-//     danhSachTuKhoa.forEach((tu) => {
-//       params.push(tu);
-
-//       const paramIndex = params.length;
-
-//       dieuKienTenPhim.push(`p."TenPhim" ILIKE '%' || $${paramIndex} || '%'`);
-//     });
-
-//     const dieuKienTimTen =
-//       dieuKienTenPhim.length > 0 ? dieuKienTenPhim.join(" OR ") : "FALSE";
-
-//     // Điều kiện lọc độ tuổi
-//     let dieuKienLocRated = "TRUE";
-//     let dieuKienCoLocRated = "FALSE";
-
-//     if (ratedValues.length > 0) {
-//       params.push(ratedValues);
-
-//       const paramIndex = params.length;
-
-//       dieuKienLocRated = `p."rated" = ANY($${paramIndex}::TEXT[])`;
-//       dieuKienCoLocRated = "TRUE";
-//     }
-
-//     // Truy vấn phim
-//     const result = await pool.query(
-//       `
-//       SELECT
-//         p."TenPhim",
-//         p."DaoDien",
-//         p."DienVien",
-//         p."KhoiChieu",
-//         p."ThoiLuong",
-//         p."Ngonngu",
-//         p."rated",
-
-//         STRING_AGG(
-//           tl."TenTheLoai",
-//           ', '
-//         ) AS "TheLoai"
-
-//       FROM "Phim" p
-
-//       LEFT JOIN "Phim_TheLoai" pt
-//         ON p."TenPhim" = pt."TenPhim"
-
-//       LEFT JOIN "TheLoai" tl
-//         ON pt."MaTheLoai" = tl."MaTheLoai"
-
-//       WHERE
-//         (
-//           (${dieuKienTimTen})
-//           OR
-//           $1 ILIKE '%' || tl."TenTheLoai" || '%'
-//           OR
-//           (${dieuKienCoLocRated})
-//           OR
-//     (${dieuKienSuatChieu})
-//         )
-
-//         AND (${dieuKienLocRated})
-
-//         AND p."TrangThai" = 'Hoạt động'
-
-//       GROUP BY
-//         p."TenPhim",
-//         p."DaoDien",
-//         p."DienVien",
-//         p."KhoiChieu",
-//         p."ThoiLuong",
-//         p."Ngonngu",
-//         p."rated"
-//       `,
-//       params,
-//     );
-
-//     console.log("Số phim tìm được:", result.rows.length);
-
-//     let movieContext = "";
-//     let scheduleContext = "";
-
-//     if (result.rows.length > 0) {
-//       movieContext = result.rows
-//         .map(
-//           (phim, index) => `
-// PHIM ${index + 1}:
-// - Tên phim: ${phim.TenPhim}
-// - Đạo diễn: ${phim.DaoDien || "Chưa có thông tin"}
-// - Diễn viên: ${phim.DienVien || "Chưa có thông tin"}
-// - Thể loại: ${phim.TheLoai || "Chưa có thông tin"}
-// - Khởi chiếu: ${dinhDangNgay(phim.KhoiChieu)}
-// - Thời lượng: ${phim.ThoiLuong || "Chưa có thông tin"} phút
-// - Ngôn ngữ: ${phim.Ngonngu || "Chưa có thông tin"}
-// - Phân loại: ${phim.rated || "Chưa có thông tin"}
-// `,
-//         )
-//         .join("\n");
-
-//       // Tra cứu suất chiếu
-//       console.log("3. Đang tra cứu suất chiếu...");
-
-//       const danhSachTenPhim = result.rows.map((phim) => phim.TenPhim);
-
-//       // Tạo điều kiện lọc ngày cho truy vấn suất chiếu
-//       const paramsSuatChieu = [danhSachTenPhim];
-
-//       let dieuKienLocNgay = `
-//   (
-//     sc."NgayChieu" > CURRENT_DATE
-//     OR (
-//       sc."NgayChieu" = CURRENT_DATE
-//       AND sc."GioChieu" >= LOCALTIME
-//     )
-//   )
-// `;
-
-//       if (khoangNgay) {
-//         paramsSuatChieu.push(khoangNgay.tuNgay);
-//         paramsSuatChieu.push(khoangNgay.denNgay);
-
-//         dieuKienLocNgay = `
-//     sc."NgayChieu" >= $2::DATE
-//     AND sc."NgayChieu" < $3::DATE
-//   `;
-//       }
-
-//       const resultSuatChieu = await pool.query(
-//         `
-//         SELECT
-//           sc."MaSuatChieu",
-//           sc."TenPhim",
-//           sc."NgayChieu",
-//           sc."GioChieu",
-//           pc."TenPhong",
-
-//           COUNT(g."MaGhe") AS "TongSoGhe",
-
-//           SUM(
-//             CASE
-//               WHEN cd."MaGhe" IS NOT NULL THEN 1
-//               ELSE 0
-//             END
-//           ) AS "SoGheDaDat",
-
-//           SUM(
-//             CASE
-//               WHEN g."MaGhe" IS NOT NULL
-//                 AND cd."MaGhe" IS NULL THEN 1
-//               ELSE 0
-//             END
-//           ) AS "SoGheTrong",
-
-//           SUM(
-//             CASE
-//               WHEN hg."LoaiGhe" = 'Thường'
-//                 AND cd."MaGhe" IS NULL THEN 1
-//               ELSE 0
-//             END
-//           ) AS "GheThuongTrong",
-
-//           SUM(
-//             CASE
-//               WHEN hg."LoaiGhe" = 'VIP'
-//                 AND cd."MaGhe" IS NULL THEN 1
-//               ELSE 0
-//             END
-//           ) AS "GheVIPTrong",
-
-//           SUM(
-//             CASE
-//               WHEN hg."LoaiGhe" = 'Đôi'
-//                 AND cd."MaGhe" IS NULL THEN 1
-//               ELSE 0
-//             END
-//           ) AS "GheDoiTrong",
-
-//           SUM(
-//             CASE
-//               WHEN hg."LoaiGhe" = 'Thường' THEN 1
-//               ELSE 0
-//             END
-//           ) AS "TongGheThuong",
-
-//           SUM(
-//             CASE
-//               WHEN hg."LoaiGhe" = 'VIP' THEN 1
-//               ELSE 0
-//             END
-//           ) AS "TongGheVIP",
-
-//           SUM(
-//             CASE
-//               WHEN hg."LoaiGhe" = 'Đôi' THEN 1
-//               ELSE 0
-//             END
-//           ) AS "TongGheDoi",
-
-//           MIN(
-//             CASE
-//               WHEN hg."LoaiGhe" = 'Thường' THEN gg."Gia"
-//             END
-//           ) AS "GiaGheThuong",
-
-//           MIN(
-//             CASE
-//               WHEN hg."LoaiGhe" = 'VIP' THEN gg."Gia"
-//             END
-//           ) AS "GiaGheVIP",
-
-//           MIN(
-//             CASE
-//               WHEN hg."LoaiGhe" = 'Đôi' THEN gg."Gia"
-//             END
-//           ) AS "GiaGheDoi"
-
-//         FROM "SuatChieu" sc
-
-//         INNER JOIN "PhongChieu" pc
-//           ON sc."MaPhong" = pc."MaPhong"
-
-//         LEFT JOIN "Ghe" g
-//           ON g."MaPhong" = sc."MaPhong"
-
-//         LEFT JOIN "HangGhe" hg
-//           ON g."MaHang" = hg."MaHang"
-
-//         LEFT JOIN "GiaGhe" gg
-//           ON gg."LoaiGhe" = hg."LoaiGhe"
-
-//         LEFT JOIN "ChiTietDatVe" cd
-//           ON cd."MaSuatChieu" = sc."MaSuatChieu"
-//           AND cd."MaGhe" = g."MaGhe"
-
-//         WHERE
-//   sc."TenPhim" = ANY($1::TEXT[])
-//   AND (${dieuKienLocNgay})
-
-//         GROUP BY
-//           sc."MaSuatChieu",
-//           sc."TenPhim",
-//           sc."NgayChieu",
-//           sc."GioChieu",
-//           pc."TenPhong"
-
-//         ORDER BY
-//           sc."NgayChieu" ASC,
-//           sc."GioChieu" ASC
-//         `,
-//         paramsSuatChieu,
-//       );
-
-//       console.log("4. Số suất chiếu tìm được:", resultSuatChieu.rows.length);
-
-//       if (resultSuatChieu.rows.length > 0) {
-//         scheduleContext = resultSuatChieu.rows
-//           .map(
-//             (suat, index) => `
-// SUẤT CHIẾU ${index + 1}:
-// - Mã suất chiếu: ${suat.MaSuatChieu}
-// - Phim: ${suat.TenPhim}
-// - Ngày chiếu: ${dinhDangNgay(suat.NgayChieu)}
-// - Giờ chiếu: ${dinhDangGio(suat.GioChieu)}
-// - Phòng chiếu: ${suat.TenPhong}
-
-// THÔNG TIN GHẾ:
-// - Tổng số ghế: ${suat.TongSoGhe}
-// - Số ghế đã đặt: ${suat.SoGheDaDat}
-// - Số ghế còn trống: ${suat.SoGheTrong}
-
-// PHÂN LOẠI GHẾ CÒN TRỐNG:
-// - Ghế thường: ${suat.GheThuongTrong}
-// - Ghế VIP: ${suat.GheVIPTrong}
-// - Ghế đôi: ${suat.GheDoiTrong}
-
-// TỔNG SỐ GHẾ THEO LOẠI:
-// - Ghế thường: ${suat.TongGheThuong}
-// - Ghế VIP: ${suat.TongGheVIP}
-// - Ghế đôi: ${suat.TongGheDoi}
-
-// GIÁ TỪNG LOẠI GHẾ:
-// - Ghế thường: ${dinhDangTien(suat.GiaGheThuong)}
-// - Ghế VIP: ${dinhDangTien(suat.GiaGheVIP)}
-// - Ghế đôi: ${dinhDangTien(suat.GiaGheDoi)}
-// `,
-//           )
-//           .join("\n");
-//       } else {
-//         scheduleContext = khoangNgay
-//           ? `Không tìm thấy suất chiếu nào trong khoảng ${khoangNgay.tuNgay} đến trước ${khoangNgay.denNgay}.`
-//           : "Không tìm thấy suất chiếu sắp tới nào của những phim trên trong cơ sở dữ liệu.";
-//       }
-//     } else {
-//       movieContext =
-//         "Không tìm thấy phim nào khớp với tên phim được nhắc đến trong câu hỏi.";
-
-//       scheduleContext =
-//         "Chưa thể tra cứu suất chiếu vì chưa xác định được phim.";
-//     }
-
-//     // Gửi dữ liệu cho chatbot
-//     console.log("Đang gửi dữ liệu cho Gemini...");
-
-//     const gemini = await getGeminiAI();
-
-//     const yeuCauGemini = gemini.models.generateContent({
-//       model: "gemini-3.5-flash-lite",
-
-//       contents: message.trim(),
-
-//       config: {
-//         systemInstruction: `
-// Bạn là trợ lý AI của website đặt vé xem phim.
-
-// NHIỆM VỤ:
-// - Hỗ trợ người dùng tìm hiểu thông tin phim.
-// - Tra cứu lịch chiếu và suất chiếu.
-// - Hỗ trợ người dùng tìm hiểu quy trình đặt vé.
-// - Giải đáp câu hỏi về tài khoản và dịch vụ của rạp.
-// - Trả lời bằng tiếng Việt, thân thiện, dễ hiểu.
-
-// DỮ LIỆU PHIM TỪ POSTGRESQL:
-// ${movieContext}
-
-// DỮ LIỆU SUẤT CHIẾU TỪ POSTGRESQL:
-// ${scheduleContext}
-
-// QUY TẮC BẮT BUỘC:
-// 1. Ưu tiên sử dụng dữ liệu PostgreSQL được cung cấp.
-// 2. Khi người dùng hỏi lịch chiếu, phải sử dụng mục DỮ LIỆU SUẤT CHIẾU.
-// 3. Nếu có suất chiếu, hãy liệt kê ngày chiếu, giờ chiếu và phòng chiếu.
-// 4. Không được nhầm ngày khởi chiếu của phim với ngày có suất chiếu.
-// 5. Không tự bịa tên phim, suất chiếu, giờ chiếu, phòng chiếu hoặc giá vé.
-// 6. Nếu không tìm thấy suất chiếu, phải thông báo đúng khoảng thời gian khách hàng yêu cầu. Không được mặc định nói là không có suất chiếu sắp tới nếu khách đang tìm kiếm một ngày hoặc tháng cụ thể.
-// 7. Nếu không tìm thấy phim, hãy thông báo chưa tìm thấy phim phù hợp trong hệ thống.
-// 8. Nếu người dùng hỏi về vấn đề chung của website, hãy hỗ trợ trong phạm vi chức năng đặt vé xem phim.
-// 9. Trả lời ngắn gọn, tự nhiên, dễ hiểu.
-
-// QUY TẮC TRA CỨU GHẾ:
-// 10. Khi người dùng hỏi số lượng ghế còn trống, phải sử dụng dữ liệu ghế trong PostgreSQL.
-// 11. Phải phân biệt rõ ghế thường, ghế VIP và ghế đôi.
-// 12. Nếu người dùng hỏi tổng số ghế trống, hãy sử dụng trường SoGheTrong.
-// 13. Nếu người dùng hỏi ghế thường, hãy sử dụng trường GheThuongTrong.
-// 14. Nếu người dùng hỏi ghế VIP, hãy sử dụng trường GheVIPTrong.
-// 15. Nếu người dùng hỏi ghế đôi, hãy sử dụng trường GheDoiTrong.
-// 16. Không được tự tính hoặc suy đoán số ghế nếu dữ liệu PostgreSQL không có.
-// 17. Nếu không tìm thấy suất chiếu phù hợp, hãy yêu cầu người dùng cung cấp tên phim hoặc thông tin suất chiếu cụ thể.
-// 18. Phải phân biệt số ghế còn trống với tổng số ghế của phòng.
-// 19. Khi trả lời, cần nêu rõ tên phim, ngày chiếu, giờ chiếu và phòng chiếu để tránh nhầm lẫn giữa các suất.
-
-// ĐIỀU KHOẢN VÀ CHÍNH SÁCH WEBSITE:
-// ${dieuKhoanContext}
-
-// QUY TẮC TRẢ LỜI VỀ ĐIỀU KHOẢN:
-// 20. Khi người dùng hỏi về điều khoản, chính sách, đổi vé, hủy vé, thanh toán hoặc bảo mật, hãy sử dụng nội dung điều khoản được cung cấp.
-// 21. Không tự tạo ra quy định không có trong tài liệu.
-// 22. Nếu tài liệu không đề cập đến vấn đề người dùng hỏi, hãy thông báo chưa có thông tin chính thức.
-// 23. Trả lời đúng nội dung và không tự ý thay đổi ý nghĩa của các điều khoản.
-
-// QUY TẮC TRA CỨU GIÁ VÉ:
-// 24. Khi người dùng hỏi giá vé, phải sử dụng dữ liệu giá ghế từ PostgreSQL.
-// 25. Phải phân biệt giá ghế thường, ghế VIP và ghế đôi.
-// 26. Nếu người dùng hỏi giá ghế thường, sử dụng trường GiaGheThuong.
-// 27. Nếu người dùng hỏi giá ghế VIP, sử dụng trường GiaGheVIP.
-// 28. Nếu người dùng hỏi giá ghế đôi, sử dụng trường GiaGheDoi.
-// 29. Không tự suy đoán hoặc bịa giá vé.
-// 30. Nếu người dùng hỏi giá vé của một suất chiếu cụ thể, phải xác định đúng tên phim, ngày chiếu, giờ chiếu và phòng chiếu.
-// 31. Nếu dữ liệu không có giá của loại ghế được hỏi, hãy thông báo chưa có thông tin giá chính thức.
-
-// QUY TẮC TÌM KIẾM PHIM THEO THỂ LOẠI:
-// 32. Khi người dùng hỏi tìm phim theo thể loại, phải sử dụng dữ liệu phim từ PostgreSQL.
-// 33. Các thể loại phim phải được xác định từ trường TheLoai.
-// 34. Nếu người dùng hỏi phim kinh dị, hãy liệt kê những phim có thể loại Kinh dị.
-// 35. Nếu người dùng hỏi phim hành động, hãy liệt kê những phim có thể loại Hành động.
-// 36. Nếu người dùng hỏi phim tình cảm, hãy liệt kê những phim có thể loại Tình cảm.
-// 37. Chỉ được giới thiệu những phim thực sự tồn tại trong dữ liệu PostgreSQL.
-// 38. Nếu tìm thấy nhiều phim cùng thể loại, hãy liệt kê tên phim và thông tin cơ bản của từng phim.
-// 39. Nếu không tìm thấy phim thuộc thể loại được hỏi, hãy thông báo hiện chưa có phim phù hợp trong hệ thống.
-// 40. Không tự bịa tên phim hoặc thể loại phim.
-
-// QUY TẮC TÌM KIẾM SUẤT CHIẾU THEO NGÀY VÀ THÁNG:
-
-// 41. Khi khách hàng yêu cầu tìm phim có suất chiếu vào một ngày cụ thể, phải sử dụng dữ liệu suất chiếu PostgreSQL đã được lọc theo ngày đó.
-
-// 42. Khi khách hàng yêu cầu tìm phim có suất chiếu trong một tháng, phải liệt kê những phim có ít nhất một suất chiếu trong tháng được yêu cầu.
-
-// 43. Phải phân biệt tìm kiếm theo ngày cụ thể và tìm kiếm theo cả tháng.
-
-// 44. Khi tìm kiếm theo ngày, chỉ được hiển thị các suất chiếu đúng ngày khách hàng yêu cầu.
-
-// 45. Khi tìm kiếm theo tháng, chỉ được hiển thị các suất chiếu nằm trong tháng và năm khách hàng yêu cầu.
-
-// 46. Không được tự ý thay đổi ngày hoặc tháng mà khách hàng đã cung cấp.
-
-// 47. Nếu không có phim hoặc suất chiếu phù hợp trong khoảng thời gian được yêu cầu, hãy thông báo rõ ràng.
-
-// 48. Nếu khách hàng không cung cấp năm, sử dụng năm hiện tại.
-
-//         `,
-//       },
-//     });
-
-//     const hetThoiGian = new Promise((_, reject) => {
-//       timeoutId = setTimeout(() => {
-//         reject(new Error("Gemini phản hồi quá 60 giây."));
-//       }, 60000);
-//     });
-
-//     const response = await Promise.race([yeuCauGemini, hetThoiGian]);
-
-//     console.log("Gemini đã phản hồi!");
-//     console.log("Tổng thời gian:", Date.now() - batDau, "ms");
-
-//     return res.json({
-//       success: true,
-//       reply: response.text || "Mình chưa tạo được câu trả lời.",
-//     });
-//   } catch (error) {
-//     console.error("LỖI CHATBOT:", error);
-//     console.error("Thời gian:", Date.now() - batDau, "ms");
-
-//     return res.status(500).json({
-//       success: false,
-//       message: error.message || "Chatbot đang gặp sự cố.",
-//     });
-//   } finally {
-//     clearTimeout(timeoutId);
-//   }
-// });
-
 app.post("/api/ai/chat", async (req, res) => {
   const batDau = Date.now();
   let timeoutId;
@@ -1336,7 +598,6 @@ app.post("/api/ai/chat", async (req, res) => {
     });
   };
 
-  // Nhận diện ngày hoặc tháng khách hàng muốn tìm suất chiếu
   const layKhoangNgay = (message) => {
     const hienTai = new Date();
 
@@ -1350,7 +611,7 @@ app.post("/api/ai/chat", async (req, res) => {
     let ngay, thang, nam;
     let match;
 
-    // Dạng: 15/11/2026 hoặc 15-11-2026
+    //  15/11/2026 hoặc 15-11-2026
     match = message.match(/\b(\d{1,2})[/-](\d{1,2})[/-](\d{4})\b/);
 
     if (match) {
@@ -1358,8 +619,6 @@ app.post("/api/ai/chat", async (req, res) => {
       thang = Number(match[2]);
       nam = Number(match[3]);
     } else {
-      // Dạng: ngày 15 tháng 11 năm 2026
-      // Hoặc: ngày 15 tháng 11
       match = message.match(
         /ngày\s+(\d{1,2})\s+tháng\s+(\d{1,2})(?:\s+năm\s+(\d{4}))?/i,
       );
@@ -1369,14 +628,14 @@ app.post("/api/ai/chat", async (req, res) => {
         thang = Number(match[2]);
         nam = Number(match[3] || namHienTai);
       } else {
-        // Dạng: tháng 12/2026 hoặc tháng 12-2026
+        // tháng 12/2026 hoặc tháng 12-2026
         match = message.match(/\btháng\s+(\d{1,2})[/-](\d{4})\b/i);
 
         if (match) {
           thang = Number(match[1]);
           nam = Number(match[2]);
         } else {
-          // Dạng: tháng 11 năm 2026 hoặc tháng 11
+          // tháng 11 năm 2026 hoặc tháng 11
           match = message.match(/tháng\s+(\d{1,2})(?:\s+năm\s+(\d{4}))?/i);
 
           if (match) {
@@ -1399,7 +658,6 @@ app.post("/api/ai/chat", async (req, res) => {
       return `${y}-${m}-${d}`;
     };
 
-    // Tìm kiếm một ngày cụ thể
     if (ngay !== undefined) {
       const kiemTra = new Date(nam, thang - 1, ngay);
 
@@ -1419,7 +677,6 @@ app.post("/api/ai/chat", async (req, res) => {
       };
     }
 
-    // Tìm kiếm toàn bộ một tháng
     return {
       tuNgay: dinhDangISO(new Date(nam, thang - 1, 1)),
       denNgay: dinhDangISO(new Date(nam, thang, 1)),
@@ -1445,7 +702,6 @@ app.post("/api/ai/chat", async (req, res) => {
       });
     }
 
-    // Các câu hỏi có câu trả lời cố định
     const cauHoiCoDinh = [
       {
         keywords: ["đặt vé như thế nào", "cách đặt vé", "hướng dẫn đặt vé"],
@@ -1487,15 +743,12 @@ app.post("/api/ai/chat", async (req, res) => {
 
     const tinNhan = message.trim().toLowerCase();
 
-    // Kiểm tra khách hàng có yêu cầu tìm lịch/suất chiếu không
     const hoiLichChieu = /suất chiếu|lịch chiếu|chiếu|đang chiếu/.test(tinNhan);
 
-    // Lấy khoảng ngày khách hàng yêu cầu
     const khoangNgay = hoiLichChieu ? layKhoangNgay(tinNhan) : null;
 
     console.log("Khoảng ngày tìm suất chiếu:", khoangNgay);
 
-    // Tách từ khóa tìm kiếm phim
     const tachTuKhoaPhim = (message) => {
       let tuKhoa = message.toLowerCase();
 
@@ -1545,7 +798,6 @@ app.post("/api/ai/chat", async (req, res) => {
       });
     }
 
-    // Xác định yêu cầu tìm phim theo độ tuổi
     let ratedValues = [];
 
     if (
@@ -1588,10 +840,8 @@ app.post("/api/ai/chat", async (req, res) => {
 
     console.log("Rated cần lọc:", ratedValues);
 
-    // Tạo truy vấn PostgreSQL có tham số
     const params = [message.trim()];
 
-    // Điều kiện tìm phim có suất chiếu trong ngày/tháng được yêu cầu
     let dieuKienSuatChieu = "FALSE";
 
     if (khoangNgay) {
@@ -1612,7 +862,6 @@ app.post("/api/ai/chat", async (req, res) => {
       `;
     }
 
-    // Tách các từ khóa tìm tên phim
     const danhSachTuKhoa = tuKhoaPhim.split(" ").filter((tu) => tu.length >= 2);
 
     const dieuKienTenPhim = [];
@@ -1628,7 +877,6 @@ app.post("/api/ai/chat", async (req, res) => {
     const dieuKienTimTen =
       dieuKienTenPhim.length > 0 ? dieuKienTenPhim.join(" OR ") : "FALSE";
 
-    // Điều kiện lọc độ tuổi
     let dieuKienLocRated = "TRUE";
     let dieuKienCoLocRated = "FALSE";
 
@@ -1642,7 +890,6 @@ app.post("/api/ai/chat", async (req, res) => {
       dieuKienCoLocRated = "TRUE";
     }
 
-    // Truy vấn phim
     const result = await pool.query(
       `
       SELECT
@@ -1713,12 +960,10 @@ PHIM ${index + 1}:
         )
         .join("\n");
 
-      // Tra cứu suất chiếu
       console.log("3. Đang tra cứu suất chiếu...");
 
       const danhSachTenPhim = result.rows.map((phim) => phim.TenPhim);
 
-      // Tạo điều kiện lọc ngày cho truy vấn suất chiếu
       const paramsSuatChieu = [danhSachTenPhim];
 
       let dieuKienLocNgay = `
@@ -1915,8 +1160,7 @@ GIÁ TỪNG LOẠI GHẾ:
         "Chưa thể tra cứu suất chiếu vì chưa xác định được phim.";
     }
 
-    // Gửi dữ liệu cho chatbot
-    console.log("Đang gửi dữ liệu cho Gemini...");
+    console.log("Đang gửi dữ liệu");
 
     const gemini = await getGeminiAI();
 
@@ -2042,14 +1286,12 @@ app.post("/api/dangky", async (req, res) => {
   try {
     const { HoTen, SoDienThoai, MatKhau } = req.body;
 
-    // Kiểm tra dữ liệu
     if (!HoTen || !SoDienThoai || !MatKhau) {
       return res.status(400).json({
         message: "Vui lòng nhập đầy đủ thông tin!",
       });
     }
 
-    // Kiểm tra số điện thoại đã tồn tại
     const checkAccount = await pool.query(
       `
       SELECT *
@@ -2064,8 +1306,6 @@ app.post("/api/dangky", async (req, res) => {
         message: "Số điện thoại đã tồn tại!",
       });
     }
-
-    // Thêm tài khoản
     await pool.query(
       `
       INSERT INTO "TaiKhoan"
@@ -2084,8 +1324,6 @@ app.post("/api/dangky", async (req, res) => {
     });
   } catch (error) {
     console.error("LỖI ĐĂNG KÝ:", error);
-
-    // PostgreSQL: lỗi trùng UNIQUE
     if (error.code === "23505") {
       return res.status(400).json({
         message: "Số điện thoại đã tồn tại!",
@@ -2142,7 +1380,6 @@ app.post("/api/dangnhap", async (req, res) => {
     req.session.hoTen = user.HoTen;
     req.session.vaiTro = user.VaiTro;
 
-    // Chờ session lưu xong rồi mới trả
     req.session.save((err) => {
       if (err) {
         console.error("Lỗi lưu session:", err);
@@ -2206,7 +1443,6 @@ app.put("/api/taikhoan/:id/trangthai", async (req, res) => {
       });
     }
 
-    // Tìm tài khoản
     const checkAccount = await pool.query(
       `
       SELECT
@@ -2237,8 +1473,6 @@ app.put("/api/taikhoan/:id/trangthai", async (req, res) => {
         message: "Trạng thái tài khoản không hợp lệ!",
       });
     }
-
-    // Cập nhật trạng thái
     await pool.query(
       `
       UPDATE "TaiKhoan"
@@ -2273,7 +1507,6 @@ app.put("/api/taikhoan/:id/vaitro", async (req, res) => {
       });
     }
 
-    // Kiểm tra quyền có hợp lệ không
     const danhSachVaiTro = ["Quản lý", "Nhân viên", "Khách hàng"];
 
     if (!danhSachVaiTro.includes(VaiTro)) {
@@ -2282,7 +1515,6 @@ app.put("/api/taikhoan/:id/vaitro", async (req, res) => {
       });
     }
 
-    // Kiểm tra tài khoản có tồn tại không
     const checkAccount = await pool.query(
       `
       SELECT *
@@ -2298,7 +1530,6 @@ app.put("/api/taikhoan/:id/vaitro", async (req, res) => {
       });
     }
 
-    // Cập nhật quyền
     await pool.query(
       `
       UPDATE "TaiKhoan"
@@ -2536,7 +1767,6 @@ app.post("/api/datve", async (req, res) => {
       dichVu,
     } = req.body;
 
-    // Kiểm tra dữ liệu đầu vào
     if (!maTaiKhoan) {
       return res.status(401).json({
         success: false,
@@ -2556,7 +1786,6 @@ app.post("/api/datve", async (req, res) => {
       });
     }
 
-    // Không cho phép gửi trùng mã ghế
     const danhSachGhe = [...new Set(ghe.map(Number))];
 
     if (danhSachGhe.length !== ghe.length) {
@@ -2566,14 +1795,10 @@ app.post("/api/datve", async (req, res) => {
       });
     }
 
-    // Bắt đầu transaction PostgreSQL
     client = await pool.connect();
 
     await client.query("BEGIN");
     transactionStarted = true;
-
-    // Kiểm tra và lấy giá ghế từ database
-    // FOR UPDATE khóa các ghế trong thời gian transaction
     const ketQuaGhe = await client.query(
       `
       SELECT
@@ -2604,7 +1829,6 @@ app.post("/api/datve", async (req, res) => {
       });
     }
 
-    // Kiểm tra ghế đã được đặt chưa
     const check = await client.query(
       `
       SELECT "MaGhe"
@@ -2625,13 +1849,11 @@ app.post("/api/datve", async (req, res) => {
       });
     }
 
-    // Tính tổng tiền ghế theo giá trong database
     const tongTienGhe = ketQuaGhe.rows.reduce(
       (tong, item) => tong + Number(item.Gia),
       0,
     );
 
-    // Kiểm tra và tính tiền dịch vụ
     const danhSachDichVu = Array.isArray(dichVu) ? dichVu : [];
 
     const tongSoLuongDichVu = danhSachDichVu.reduce(
@@ -2639,7 +1861,6 @@ app.post("/api/datve", async (req, res) => {
       0,
     );
 
-    // Tổng số lượng dịch vụ phải bằng số ghế
     if (tongSoLuongDichVu !== danhSachGhe.length) {
       throw new Error("Tổng số lượng dịch vụ phải bằng số ghế đã chọn!");
     }
@@ -2664,7 +1885,6 @@ app.post("/api/datve", async (req, res) => {
         throw new Error("Thông tin dịch vụ không hợp lệ!");
       }
 
-      // Lấy giá dịch vụ trực tiếp từ PostgreSQL
       const ketQuaDichVu = await client.query(
         `
         SELECT
@@ -2695,10 +1915,8 @@ app.post("/api/datve", async (req, res) => {
       });
     }
 
-    // Tính tổng tiền thực tế từ database
     const tongTienThucTe = tongTienGhe + tongTienDichVu;
 
-    // Tạo đơn đặt vé
     const datVe = await client.query(
       `
       INSERT INTO "DatVe"
@@ -2721,7 +1939,6 @@ app.post("/api/datve", async (req, res) => {
 
     const maDatVe = datVe.rows[0].MaDatVe;
 
-    // Thêm chi tiết ghế
     for (const item of ketQuaGhe.rows) {
       await client.query(
         `
@@ -2738,7 +1955,6 @@ app.post("/api/datve", async (req, res) => {
       );
     }
 
-    // Thêm chi tiết dịch vụ
     for (const dv of danhSachDichVuHopLe) {
       await client.query(
         `
@@ -2755,7 +1971,6 @@ app.post("/api/datve", async (req, res) => {
       );
     }
 
-    // Hoàn tất transaction
     await client.query("COMMIT");
     transactionStarted = false;
 
@@ -2776,7 +1991,6 @@ app.post("/api/datve", async (req, res) => {
       }
     }
 
-    // PostgreSQL: vi phạm UNIQUE
     if (error.code === "23505") {
       return res.status(409).json({
         success: false,
@@ -2827,7 +2041,6 @@ app.post("/api/suatchieu", async (req, res) => {
       });
     }
 
-    // Kiểm tra phim có tồn tại hay không
     const checkPhim = await pool.query(
       `
       SELECT "TenPhim"
@@ -2843,7 +2056,6 @@ app.post("/api/suatchieu", async (req, res) => {
       });
     }
 
-    // Kiểm tra phòng có tồn tại hay không
     const checkPhong = await pool.query(
       `
       SELECT "MaPhong"
@@ -2859,7 +2071,6 @@ app.post("/api/suatchieu", async (req, res) => {
       });
     }
 
-    // Kiểm tra phòng đã có suất chiếu trùng thời gian chưa
     const checkTrung = await pool.query(
       `
       SELECT "MaSuatChieu"
@@ -2877,7 +2088,6 @@ app.post("/api/suatchieu", async (req, res) => {
       });
     }
 
-    // Thêm suất chiếu
     await pool.query(
       `
       INSERT INTO "SuatChieu"
@@ -2916,7 +2126,6 @@ app.delete("/api/suatchieu/:maSuatChieu", async (req, res) => {
       });
     }
 
-    // Kiểm tra suất chiếu đã có vé chưa
     const checkVe = await pool.query(
       `
       SELECT "MaDatVe"
@@ -2933,7 +2142,6 @@ app.delete("/api/suatchieu/:maSuatChieu", async (req, res) => {
       });
     }
 
-    // Xóa suất chiếu
     const result = await pool.query(
       `
       DELETE FROM "SuatChieu"
@@ -3032,7 +2240,7 @@ app.get("/api/admin/chitietkhachhang/:maSuatChieu", async (req, res) => {
   }
 });
 
-//xoa ve của khach
+//xoa ve 
 app.delete("/api/admin/xoave/:maDatVe", async (req, res) => {
   const maDatVe = Number(req.params.maDatVe);
 
@@ -3135,7 +2343,7 @@ app.put("/api/phim/:tenphim/trangthai", async (req, res) => {
 });
 
 // thể loại
-// Lấy danh sách thể loại
+
 
 app.get("/api/theloai", async (req, res) => {
   try {
@@ -3304,14 +2512,12 @@ app.post("/api/taikhoan", async (req, res) => {
   try {
     const { HoTen, SoDienThoai, MatKhau } = req.body;
 
-    // Kiểm tra dữ liệu
     if (!HoTen || !SoDienThoai || !MatKhau) {
       return res.status(400).json({
         message: "Vui lòng nhập đầy đủ thông tin!",
       });
     }
 
-    // Kiểm tra số điện thoại đã tồn tại
     const checkAccount = await pool.query(
       `
       SELECT "MaTaiKhoan"
@@ -3326,8 +2532,6 @@ app.post("/api/taikhoan", async (req, res) => {
         message: "Số điện thoại đã tồn tại!",
       });
     }
-
-    // Thêm tài khoản
     await pool.query(
       `
       INSERT INTO "TaiKhoan"
@@ -3446,7 +2650,6 @@ app.put("/api/taikhoan/:id/matkhau", async (req, res) => {
       });
     }
 
-    // Kiểm tra tài khoản có tồn tại không
     const checkAccount = await pool.query(
       `
       SELECT "MaTaiKhoan", "HoTen"
@@ -3462,7 +2665,6 @@ app.put("/api/taikhoan/:id/matkhau", async (req, res) => {
       });
     }
 
-    // Cập nhật mật khẩu
     await pool.query(
       `
       UPDATE "TaiKhoan"
@@ -3610,12 +2812,10 @@ app.put("/api/phim/:tenPhim", async (req, res) => {
       });
     }
 
-    // Kết nối và bắt đầu transaction
     client = await pool.connect();
     await client.query("BEGIN");
     transactionStarted = true;
 
-    // Kiểm tra phim cũ
     const checkMovie = await client.query(
       `
       SELECT "TenPhim"
@@ -3634,7 +2834,6 @@ app.put("/api/phim/:tenPhim", async (req, res) => {
       });
     }
 
-    // Kiểm tra tên phim mới có bị trùng không
     if (TenPhim !== tenPhim) {
       const checkNewName = await client.query(
         `
@@ -3655,7 +2854,6 @@ app.put("/api/phim/:tenPhim", async (req, res) => {
       }
     }
 
-    // Xóa thể loại cũ
     await client.query(
       `
       DELETE FROM "Phim_TheLoai"
@@ -3664,7 +2862,6 @@ app.put("/api/phim/:tenPhim", async (req, res) => {
       [tenPhim],
     );
 
-    // Cập nhật thông tin phim
     await client.query(
       `
       UPDATE "Phim"
@@ -3694,7 +2891,6 @@ app.put("/api/phim/:tenPhim", async (req, res) => {
       ],
     );
 
-    // Thêm lại các thể loại
     for (const maTheLoai of MaTheLoai) {
       await client.query(
         `
@@ -3709,7 +2905,6 @@ app.put("/api/phim/:tenPhim", async (req, res) => {
       );
     }
 
-    // Hoàn tất transaction
     await client.query("COMMIT");
     transactionStarted = false;
 
@@ -3954,7 +3149,6 @@ app.post("/api/ai/dat-ve", async (req, res) => {
     await client.query("BEGIN ISOLATION LEVEL SERIALIZABLE");
     daBatDau = true;
 
-    // Kiểm tra tài khoản
     const taiKhoan = await client.query(
       `
       SELECT "MaTaiKhoan", "TrangThai"
@@ -3978,7 +3172,6 @@ app.post("/api/ai/dat-ve", async (req, res) => {
       });
     }
 
-    // Kiểm tra suất chiếu
     const suatChieu = await client.query(
       `
       SELECT
@@ -4013,7 +3206,6 @@ app.post("/api/ai/dat-ve", async (req, res) => {
 
     const thongTinSuat = suatChieu.rows[0];
 
-    // Khóa các ghế được chọn để tránh hai giao dịch cùng kiểm tra một ghế
     const ketQuaGhe = await client.query(
       `
       SELECT
@@ -4039,7 +3231,6 @@ app.post("/api/ai/dat-ve", async (req, res) => {
       });
     }
 
-    // Kiểm tra ghế đã được đặt ở suất chiếu này chưa
     const gheDaDatResult = await client.query(
       `
       SELECT g."MaGhe", g."SoGhe"
@@ -4064,7 +3255,6 @@ app.post("/api/ai/dat-ve", async (req, res) => {
       });
     }
 
-    // Lấy giá vé từ database
     const giaVeResult = await client.query(
       `
       SELECT "Gia"
@@ -4088,7 +3278,6 @@ app.post("/api/ai/dat-ve", async (req, res) => {
     const donGia = Number(giaVeResult.rows[0].Gia);
     const tongTien = donGia * ketQuaGhe.rows.length;
 
-    // Tạo đơn đặt vé
     const donVe = await client.query(
       `
       INSERT INTO "DatVe" (
@@ -4110,7 +3299,6 @@ app.post("/api/ai/dat-ve", async (req, res) => {
 
     const maDatVe = donVe.rows[0].MaDatVe;
 
-    // Thêm từng ghế vào chi tiết đặt vé
     for (const item of ketQuaGhe.rows) {
       await client.query(
         `
@@ -4709,8 +3897,6 @@ app.post("/api/phongchieu", async (req, res) => {
         message: "Tên phòng đã tồn tại!",
       });
     }
-
-    // Thêm phòng chiếu
     const resultPhong = await client.query(
       `
       INSERT INTO "PhongChieu" (
@@ -4724,8 +3910,6 @@ app.post("/api/phongchieu", async (req, res) => {
     );
 
     const maPhong = resultPhong.rows[0].MaPhong;
-
-    // Tạo hàng ghế và ghế tương ứng
     await taoHangGhe(client, maPhong, hangGhe);
 
     await client.query("COMMIT");
@@ -4914,8 +4098,6 @@ app.delete("/api/dichvu/:id", async (req, res) => {
     });
   } catch (error) {
     console.error("LỖI XÓA DỊCH VỤ:", error);
-
-    // PostgreSQL: lỗi khóa ngoại
     if (error.code === "23503") {
       return res.status(409).json({
         success: false,

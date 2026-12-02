@@ -30,10 +30,6 @@ body {
     #080b14;
 }
 
-/* =========================
-   KHUNG CHÍNH
-========================= */
-
 .container {
   width: 100%;
   max-width: 900px;
@@ -45,10 +41,6 @@ body {
 
   padding: 45px 20px 70px;
 }
-
-/* =========================
-   HỘP SỬA PHIM
-========================= */
 
 .box {
   width: 100%;
@@ -66,10 +58,6 @@ body {
     0 0 30px rgba(63, 130, 255, 0.05);
 }
 
-/* =========================
-   TIÊU ĐỀ
-========================= */
-
 .box h2 {
   margin: 0 0 30px;
 
@@ -83,10 +71,6 @@ body {
   text-align: center;
 }
 
-/* =========================
-   LABEL
-========================= */
-
 .box label {
   display: block;
 
@@ -98,10 +82,6 @@ body {
   font-size: 14px;
   font-weight: 600;
 }
-
-/* =========================
-   INPUT + TEXTAREA
-========================= */
 
 .box .form-control {
   width: 100%;
@@ -132,8 +112,6 @@ body {
   color: #68738d;
 }
 
-/* Khi focus */
-
 .box .form-control:focus {
   color: #ffffff;
 
@@ -146,25 +124,13 @@ body {
   outline: none;
 }
 
-/* =========================
-   DATE
-========================= */
-
 .box input[type="date"] {
   color-scheme: dark;
 }
 
-/* =========================
-   NUMBER
-========================= */
-
 .box input[type="number"] {
   color-scheme: dark;
 }
-
-/* =========================
-   TEXTAREA
-========================= */
 
 .box textarea.form-control {
   min-height: 150px;
@@ -173,10 +139,6 @@ body {
 
   line-height: 1.6;
 }
-
-/* =========================
-   THỂ LOẠI
-========================= */
 
 .theLoaiBox {
   width: 100%;
@@ -203,8 +165,6 @@ body {
 
   font-size: 14px;
 }
-
-/* Checkbox thể loại */
 
 .theLoaiBox label {
   display: flex;
@@ -243,8 +203,6 @@ body {
   border-color: rgba(63, 130, 255, 0.4);
 }
 
-/* Checkbox */
-
 .theLoaiBox input[type="checkbox"] {
   width: 16px;
   height: 16px;
@@ -253,10 +211,6 @@ body {
 
   cursor: pointer;
 }
-
-/* =========================
-   ẢNH PREVIEW
-========================= */
 
 .anh-preview {
   display: block;
@@ -274,15 +228,6 @@ body {
 
   box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
 }
-
-/* =========================
-   NHÓM NÚT
-========================= */
-
-/*
-   HTML hiện tại chưa có .button-group
-   nên dùng khoảng cách giữa 2 button
-*/
 
 .box button {
   min-width: 180px;
@@ -304,10 +249,6 @@ body {
     box-shadow 0.2s ease,
     filter 0.2s ease;
 }
-
-/* =========================
-   NÚT LƯU
-========================= */
 
 .box .btn-primary {
   color: #ffffff;
@@ -331,10 +272,6 @@ body {
   box-shadow: 0 12px 25px rgba(63, 130, 255, 0.25);
 }
 
-/* =========================
-   NÚT QUAY LẠI
-========================= */
-
 .box .btn-secondary {
   color: #ffffff;
 
@@ -353,10 +290,6 @@ body {
   transform: translateY(-2px);
 }
 
-/* =========================
-   SCROLLBAR
-========================= */
-
 ::-webkit-scrollbar {
   width: 8px;
 }
@@ -374,10 +307,6 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(100, 130, 220, 0.6);
 }
-
-/* =========================
-   RESPONSIVE
-========================= */
 
 @media (max-width: 650px) {
   .container {

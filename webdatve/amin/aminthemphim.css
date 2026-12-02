@@ -30,8 +30,6 @@ body {
     #080b14;
 }
 
-/* Khung chính */
-
 .add-movie-container {
   width: 100%;
   min-height: 100vh;
@@ -41,8 +39,6 @@ body {
 
   padding: 45px 20px 70px;
 }
-
-/* Hộp thêm phim */
 
 .add-movie-box {
   width: min(850px, 100%);
@@ -59,8 +55,6 @@ body {
     0 20px 50px rgba(0, 0, 0, 0.35),
     0 0 30px rgba(63, 130, 255, 0.05);
 }
-
-/* Tiêu đề */
 
 .add-movie-box h2 {
   margin: 0;
@@ -85,13 +79,9 @@ body {
   text-align: center;
 }
 
-/* Form */
-
 .form-group {
   margin-bottom: 20px;
 }
-
-/* Label */
 
 .form-group label {
   display: block;
@@ -103,8 +93,6 @@ body {
   font-size: 14px;
   font-weight: 600;
 }
-
-/* Input */
 
 .form-control {
   width: 100%;
@@ -129,13 +117,9 @@ body {
     background 0.25s ease;
 }
 
-/* Placeholder */
-
 .form-control::placeholder {
   color: #68738d;
 }
-
-/* Khi click vào input */
 
 .form-control:focus {
   color: #ffffff;
@@ -149,13 +133,9 @@ body {
   outline: none;
 }
 
-/* Select */
-
 select.form-control {
   cursor: pointer;
 }
-
-/* Option */
 
 select.form-control option {
   color: #ffffff;
@@ -163,27 +143,19 @@ select.form-control option {
   background: #121729;
 }
 
-/* Textarea */
-
 textarea.form-control {
   min-height: 140px;
 
   resize: vertical;
 }
 
-/* Ngày */
-
 input[type="date"] {
   color-scheme: dark;
 }
 
-/* Số */
-
 input[type="number"] {
   color-scheme: dark;
 }
-
-/* Thông báo */
 
 #addMovieMessage {
   min-height: 24px;
@@ -197,8 +169,6 @@ input[type="number"] {
   text-align: center;
 }
 
-/* Nhóm nút */
-
 .button-group {
   display: flex;
 
@@ -206,8 +176,6 @@ input[type="number"] {
 
   margin-top: 10px;
 }
-
-/* Nút thêm */
 
 .btn-add {
   flex: 1;
@@ -242,8 +210,6 @@ input[type="number"] {
 
   box-shadow: 0 12px 25px rgba(63, 130, 255, 0.25);
 }
-
-/* Nút quay lại */
 
 .btn-back {
   flex: 1;
@@ -281,8 +247,6 @@ input[type="number"] {
   transform: translateY(-2px);
 }
 
-/* Responsive */
-
 @media (max-width: 650px) {
   .add-movie-container {
     padding: 25px 15px 50px;
@@ -307,10 +271,6 @@ input[type="number"] {
     width: 100%;
   }
 }
-/* ll */
-/* =========================
-   SIDEBAR
-========================= */
 
 .sidebar {
   position: fixed;
@@ -381,8 +341,6 @@ input[type="number"] {
   box-shadow: 0 8px 20px rgba(63, 130, 255, 0.15);
 }
 
-/* Đăng xuất */
-
 .menu.logout {
   position: absolute;
   left: 18px;
@@ -399,17 +357,11 @@ input[type="number"] {
   background: rgba(255, 70, 70, 0.12);
 }
 
-/* =========================
-   MAIN CONTENT
-========================= */
-
 .main-content {
   margin-left: 240px;
   min-height: 100vh;
   padding: 30px 35px;
 }
-
-/* Header */
 
 .page-header {
   display: flex;
@@ -442,10 +394,6 @@ input[type="number"] {
   color: #b9c2d8;
   font-size: 14px;
 }
-
-/* =========================
-   RESPONSIVE
-========================= */
 
 @media (max-width: 800px) {
   .sidebar {

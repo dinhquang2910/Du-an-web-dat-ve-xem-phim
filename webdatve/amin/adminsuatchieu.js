@@ -226,8 +226,6 @@ document.getElementById("btnThem").addEventListener("click", async function () {
 
     alert("Thêm suất chiếu thành công!");
 
-    // XÓA FORM
-
     document.getElementById("ngayChieu").value = "";
 
     document.getElementById("gioChieu").value = "";
@@ -243,8 +241,6 @@ document.getElementById("btnThem").addEventListener("click", async function () {
     alert("Không thể kết nối Backend!");
   }
 });
-
-// XÓA SUẤT CHIẾU
 
 async function xoaSuat(maSuatChieu) {
   const xacNhan = confirm("Bạn có chắc chắn muốn xóa suất chiếu này không?");

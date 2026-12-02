@@ -30,10 +30,6 @@ body {
     #080b14;
 }
 
-/* =========================
-   CONTAINER
-========================= */
-
 .container-box {
   width: min(1200px, 92%);
 
@@ -41,10 +37,6 @@ body {
 
   padding: 35px 0 60px;
 }
-
-/* =========================
-   QUAY LẠI
-========================= */
 
 .back {
   display: inline-block;
@@ -80,10 +72,6 @@ body {
   transform: translateX(-3px);
 }
 
-/* =========================
-   TIÊU ĐỀ
-========================= */
-
 .title {
   margin: 0 0 15px;
 
@@ -95,10 +83,6 @@ body {
 
   letter-spacing: 0.5px;
 }
-
-/* =========================
-   TÊN PHIM
-========================= */
 
 .ten-phim {
   display: inline-block;
@@ -121,10 +105,6 @@ body {
 
   text-transform: uppercase;
 }
-
-/* =========================
-   FORM THÊM SUẤT CHIẾU
-========================= */
 
 .form-box {
   margin-bottom: 35px;
@@ -152,10 +132,6 @@ body {
   font-weight: 700;
 }
 
-/* =========================
-   LABEL
-========================= */
-
 .form-label {
   margin-bottom: 8px;
 
@@ -165,10 +141,6 @@ body {
 
   font-weight: 600;
 }
-
-/* =========================
-   INPUT + SELECT
-========================= */
 
 .form-control,
 .form-select {
@@ -198,8 +170,6 @@ body {
   color: #737e97;
 }
 
-/* Khi click input */
-
 .form-control:focus,
 .form-select:focus {
   color: #ffffff !important;
@@ -211,15 +181,11 @@ body {
   box-shadow: 0 0 0 3px rgba(63, 130, 255, 0.1) !important;
 }
 
-/* Select option */
-
 .form-select option {
   color: #ffffff;
 
   background: #121729;
 }
-
-/* Icon lịch / giờ */
 
 .form-control::-webkit-calendar-picker-indicator {
   filter: invert(1);
@@ -228,10 +194,6 @@ body {
 
   cursor: pointer;
 }
-
-/* =========================
-   BUTTON THÊM
-========================= */
 
 #btnThem {
   margin-top: 5px;
@@ -270,10 +232,6 @@ body {
   transform: translateY(0);
 }
 
-/* =========================
-   DANH SÁCH SUẤT
-========================= */
-
 .container-box > h4 {
   margin: 0 0 15px;
 
@@ -283,10 +241,6 @@ body {
 
   font-weight: 700;
 }
-
-/* =========================
-   DANH SÁCH SUẤT
-========================= */
 
 #danhSachSuat {
   padding: 5px;
@@ -301,10 +255,6 @@ body {
 
   overflow-x: auto;
 }
-
-/* =========================
-   NẾU JS TẠO TABLE
-========================= */
 
 #danhSachSuat table {
   width: 100%;
@@ -360,10 +310,6 @@ body {
   border-bottom: none;
 }
 
-/* =========================
-   NÚT CHI TIẾT
-========================= */
-
 #danhSachSuat .btn-detail {
   padding: 7px 12px;
 
@@ -397,10 +343,6 @@ body {
   transform: translateY(-2px);
 }
 
-/* =========================
-   NÚT XÓA
-========================= */
-
 #danhSachSuat .btn-delete {
   padding: 7px 12px;
 
@@ -431,10 +373,6 @@ body {
 
   transform: translateY(-2px);
 }
-
-/* =========================
-   NÚT SỬA
-========================= */
 
 #danhSachSuat .btn-edit {
   padding: 7px 12px;
@@ -467,17 +405,9 @@ body {
   transform: translateY(-2px);
 }
 
-/* =========================
-   THÔNG BÁO TRỐNG
-========================= */
-
 #danhSachSuat:empty {
   min-height: 100px;
 }
-
-/* =========================
-   RESPONSIVE
-========================= */
 
 @media (max-width: 768px) {
   .container-box {
@@ -526,9 +456,6 @@ body {
     border-radius: 14px;
   }
 }
-/* =========================
-   2 NÚT BUTTON TRONG JS
-========================= */
 
 .nut {
   padding: 8px 14px;

@@ -48,10 +48,6 @@ async function loadChiTietKhachHang() {
   }
 }
 
-/* ===============================
-   HIỂN THỊ THÔNG TIN SUẤT CHIẾU
-================================ */
-
 function hienThiThongTinSuatChieu(data) {
   if (!data || data.length === 0) {
     thongTinSuatChieu.innerHTML = "";
@@ -88,10 +84,6 @@ function hienThiThongTinSuatChieu(data) {
 
     `;
 }
-
-/* ===============================
-   HIỂN THỊ KHÁCH HÀNG
-================================ */
 
 function hienThiKhachHang(data) {
   if (!data || data.length === 0) {
@@ -202,10 +194,6 @@ function hienThiKhachHang(data) {
     danhSachKhachHang.appendChild(div);
   });
 }
-
-/* ===============================
-   FORMAT NGÀY
-================================ */
 
 function formatNgay(ngay) {
   if (!ngay) {
