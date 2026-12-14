@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="stylesheet" href="./formdoimk.css" />
+    <title>ĐỔI MẬT KHẨU</title>
+  </head>
+  <body>
+    <header class="header">
+      <div class="logo">QUANGIT</div>
+
+      <nav>
+        <a href="./dangnhapxong.html"> Trang chủ </a>
+      </nav>
+    </header>
+    <form class="noidung" id="noidung">
+      <h1>Quản lý mật khẩu</h1>
+
+      <h3>Mật khẩu cũ:</h3>
+      <div class="input-matkhau">
+        <input type="password" id="matkhaucu" />
+        <span
+          class="toggle-mk"
+          data-target="matkhaucu"
+          title="Hiện/ẩn mật khẩu"
+        >
+          👁️
+        </span>
+      </div>
+
+      <h3>Mật khẩu mới:</h3>
+      <div class="input-matkhau">
+        <input type="password" id="matkhaumoi" />
+        <span
+          class="toggle-mk"
+          data-target="matkhaumoi"
+          title="Hiện/ẩn mật khẩu"
+        >
+          👁️
+        </span>
+      </div>
+
+      <h3>Xác nhận mật khẩu mới:</h3>
+      <div class="input-matkhau">
+        <input type="password" id="xacnhanmatkhaumoi" />
+        <span
+          class="toggle-mk"
+          data-target="xacnhanmatkhaumoi"
+          title="Hiện/ẩn mật khẩu"
+        >
+          👁️
+        </span>
+      </div>
+
+      <button type="submit" class="button">Xác nhận</button>
+    </form>
+    <script src="./formdoimk.js"></script>
+  </body>
+</html>

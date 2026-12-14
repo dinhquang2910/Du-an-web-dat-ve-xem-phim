@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="stylesheet" href="./qltaikhoan.css" />
+    <title>Trang cá nhân</title>
+  </head>
+  <body>
+    <header class="header">
+      <div class="logo">QUANGIT</div>
+
+      <nav>
+        <a href="./dangnhapxong.html"> Trang chủ </a>
+      </nav>
+    </header>
+    <div class="avatar-container">
+      <div class="avatar">
+        <img id="anhdaidien" src="" alt="Avatar" />
+      </div>
+
+      <label for="chonanh" class="nut-doi-anh" title="Đổi ảnh đại diện">
+        📷
+      </label>
+
+      <input type="file" id="chonanh" accept="image/*" hidden />
+    </div>
+    <h1 class="name" id="hoten"></h1>
+
+    <div class="noidung">
+      <h2>Số điện thoại:</h2>
+      <h3 id="std"></h3>
+    </div>
+    <div class="noidung">
+      <h2>Mật khẩu</h2>
+      <a href="./formdoimk.html"><button id="nut">Đổi mật khẩu</button></a>
+    </div>
+    <div class="noidung">
+      <h2>Thời gian gia nhập</h2>
+      <p id="ngay"></p>
+    </div>
+    <script src="./qltaikhoan.js"></script>
+  </body>
+</html>

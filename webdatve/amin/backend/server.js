@@ -9,6 +9,32 @@ const app = express();
 app.use(express.static(path.join(__dirname, "../..")));
 
 app.use("/admin", express.static(path.join(__dirname, "..")));
+// ảnh
+const multer = require("multer");
+const fs = require("fs");
+
+const thuMuc = path.join(__dirname, "uploads");
+
+app.use("/uploads", express.static(thuMuc));
+
+if (!fs.existsSync(thuMuc)) {
+  fs.mkdirSync(thuMuc, { recursive: true });
+}
+
+// Cấu hình nơi lưu ảnh
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    cb(null, thuMuc);
+  },
+
+  filename: (req, file, cb) => {
+    const tenFile = Date.now() + path.extname(file.originalname);
+    cb(null, tenFile);
+  },
+});
+
+// Khởi tạo upload
+const upload = multer({ storage });
 //định dạng tiền
 const dinhDangTien = (value) => {
   if (value === null || value === undefined) {
@@ -2240,7 +2266,7 @@ app.get("/api/admin/chitietkhachhang/:maSuatChieu", async (req, res) => {
   }
 });
 
-//xoa ve 
+//xoa ve
 app.delete("/api/admin/xoave/:maDatVe", async (req, res) => {
   const maDatVe = Number(req.params.maDatVe);
 
@@ -2343,7 +2369,6 @@ app.put("/api/phim/:tenphim/trangthai", async (req, res) => {
 });
 
 // thể loại
-
 
 app.get("/api/theloai", async (req, res) => {
   try {
@@ -4112,6 +4137,71 @@ app.delete("/api/dichvu/:id", async (req, res) => {
     });
   }
 });
+app.post("/api/quanlytaikhoancuaminh", async (req, res) => {
+  try {
+    const { MaTaiKhoan } = req.body;
+    const sql = await pool.query(
+      `select "HoTen","SoDienThoai","NgayTao",avatar from "TaiKhoan" where "MaTaiKhoan"=$1`,
+      [MaTaiKhoan],
+    );
+    return res.json({ success: true, nhanve: sql.rows[0] });
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ success: false });
+  }
+});
+
+app.use("/uploads", express.static("uploads"));
+
+app.put("/api/suaavatar", upload.single("avatar"), async (req, res) => {
+  try {
+    const { MaTaiKhoan } = req.body;
+
+    if (!req.file) {
+      return res.status(400).json({
+        message: "Bạn chưa chọn ảnh",
+      });
+    }
+
+    const duongDan = `uploads/${req.file.filename}`;
+
+    await pool.query(
+      `update "TaiKhoan"
+             set avatar = $1
+             where "MaTaiKhoan" = $2`,
+      [duongDan, MaTaiKhoan],
+    );
+
+    return res.status(200).json({
+      message: "Cập nhật avatar thành công",
+      Avatar: duongDan,
+    });
+  } catch (error) {
+    console.log("Lỗi:", error);
+
+    return res.status(500).json({
+      message: "Lỗi không thể cập nhật thông tin",
+    });
+  }
+});
+
+app.post("/api/doimk", async (req, res) => {
+  try {
+    const { MaTaiKhoan, matkhaucu, matkhaumoi } = req.body;
+    const sql = await pool.query(
+      `update "TaiKhoan" set "MatKhau" =$1 where "MaTaiKhoan" =$2 and "MatKhau" = $3`,
+      [matkhaumoi, MaTaiKhoan, matkhaucu],
+    );
+    if (sql.rowCount === 0) {
+      return res.json({ success: false });
+    }
+    return res.json({ success: true });
+  } catch (error) {
+    console.log(error);
+    return res.json({ success: false });
+  }
+});
+
 async function startServer() {
   await docDieuKhoan();
 
