@@ -4462,9 +4462,10 @@ app.post("/api/gui-otp", async (req, res) => {
     });
   } catch (error) {
     console.error("LỖI GỬI OTP:", error);
+    console.error("CHI TIẾT:", error.stack);
 
     return res.status(500).json({
-      message: "Không thể gửi email xác minh. Vui lòng thử lại!",
+      message: error.message || "Không thể gửi email xác minh!",
     });
   }
 });
