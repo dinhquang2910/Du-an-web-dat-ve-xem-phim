@@ -39,6 +39,16 @@ function encodeEmail(email) {
     .replace(/=+$/, "");
 }
 
+console.log("===== KIỂM TRA GMAIL CONFIG =====");
+
+console.log({
+  GMAIL_CLIENT_ID: !!process.env.GMAIL_CLIENT_ID,
+  GMAIL_CLIENT_SECRET: !!process.env.GMAIL_CLIENT_SECRET,
+  GMAIL_REFRESH_TOKEN: !!process.env.GMAIL_REFRESH_TOKEN,
+  GMAIL_USER: !!process.env.GMAIL_USER,
+});
+
+console.log("================================");
 // Gửi email OTP
 async function guiEmailOTP(gmail, otp) {
   const from = process.env.GMAIL_USER;
