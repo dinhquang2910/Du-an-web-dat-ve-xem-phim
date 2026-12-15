@@ -14,39 +14,83 @@ function hashOTP(gmail, otp) {
     .digest("hex");
 }
 // test
+const { google } = require("googleapis");
+
+const oauth2Client = new google.auth.OAuth2(
+  process.env.GMAIL_CLIENT_ID,
+  process.env.GMAIL_CLIENT_SECRET,
+);
+
+oauth2Client.setCredentials({
+  refresh_token: process.env.GMAIL_REFRESH_TOKEN,
+});
+
+const gmailAPI = google.gmail({
+  version: "v1",
+  auth: oauth2Client,
+});
+
+// Mã hóa nội dung email theo Base64URL
+function encodeEmail(email) {
+  return Buffer.from(email)
+    .toString("base64")
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+}
+
+// Gửi email OTP
 async function guiEmailOTP(gmail, otp) {
-  const response = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      from: process.env.EMAIL_FROM,
-      to: [gmail],
-      subject: "Mã xác minh đăng ký tài khoản QUANGIT",
-      text: `Mã xác minh của bạn là: ${otp}. Mã có hiệu lực trong 5 phút.`,
-      html: `
-        <div style="font-family:Arial,sans-serif;max-width:500px;margin:auto;padding:20px">
-          <h2>Xác minh tài khoản QUANGIT</h2>
-          <p>Mã xác minh Gmail của bạn là:</p>
-          <h1 style="letter-spacing:8px;color:#2563eb">${otp}</h1>
-          <p>Mã có hiệu lực trong <b>5 phút</b>.</p>
-          <p>Nếu bạn không thực hiện đăng ký, hãy bỏ qua email này.</p>
-        </div>
-      `,
-    }),
-  });
+  const from = process.env.GMAIL_USER;
 
-  const result = await response.json();
-
-  if (!response.ok) {
-    console.error("LỖI RESEND:", result);
-
-    throw new Error(result.message || "Không thể gửi email xác minh!");
+  if (
+    !process.env.GMAIL_CLIENT_ID ||
+    !process.env.GMAIL_CLIENT_SECRET ||
+    !process.env.GMAIL_REFRESH_TOKEN ||
+    !from
+  ) {
+    throw new Error("Thiếu cấu hình Gmail API trên Render!");
   }
 
-  return result;
+  const html = `
+    <div style="font-family:Arial,sans-serif;max-width:500px;margin:auto;padding:20px">
+      <h2>Xác minh tài khoản QUANGIT</h2>
+
+      <p>Mã xác minh Gmail của bạn là:</p>
+
+      <h1 style="letter-spacing:8px;color:#2563eb">
+        ${otp}
+      </h1>
+
+      <p>Mã có hiệu lực trong <b>5 phút</b>.</p>
+
+      <p>Nếu bạn không thực hiện đăng ký, hãy bỏ qua email này.</p>
+    </div>
+  `;
+
+  const rawEmail = [
+    `From: QUANGIT <${from}>`,
+    `To: ${gmail}`,
+    "Subject: =?UTF-8?B?" +
+      Buffer.from("Mã xác minh đăng ký tài khoản QUANGIT").toString("base64") +
+      "?=",
+    "MIME-Version: 1.0",
+    'Content-Type: text/html; charset="UTF-8"',
+    "Content-Transfer-Encoding: base64",
+    "",
+    Buffer.from(html).toString("base64"),
+  ].join("\r\n");
+
+  const encodedEmail = encodeEmail(rawEmail);
+
+  const result = await gmailAPI.users.messages.send({
+    userId: "me",
+    requestBody: {
+      raw: encodedEmail,
+    },
+  });
+
+  return result.data;
 }
 //
 const app = express();
@@ -4375,16 +4419,19 @@ app.post("/api/gui-otp", async (req, res) => {
     const { Gmail } = req.body;
 
     // 1. Kiểm tra Gmail
-    if (!Gmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(Gmail)) {
+    if (
+      !Gmail ||
+      typeof Gmail !== "string" ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(Gmail.trim())
+    ) {
       return res.status(400).json({
         message: "Gmail không hợp lệ!",
       });
     }
 
-    // Chuẩn hóa Gmail
     const gmail = Gmail.trim().toLowerCase();
 
-    // 2. Kiểm tra Gmail đã đăng ký chưa
+    // 2. Kiểm tra Gmail đã đăng ký
     const taiKhoan = await pool.query(
       `SELECT 1 FROM "TaiKhoan" WHERE LOWER("Gmail") = $1`,
       [gmail],
@@ -4404,32 +4451,36 @@ app.post("/api/gui-otp", async (req, res) => {
 
     if (otpCu.rows.length > 0) {
       const lanGuiCuoi = new Date(otpCu.rows[0].LanGuiCuoi).getTime();
-      const hienTai = Date.now();
 
-      if (hienTai - lanGuiCuoi < 60000) {
-        const thoiGianConLai = Math.ceil(
-          (60000 - (hienTai - lanGuiCuoi)) / 1000,
-        );
+      const thoiGianConLai = Math.ceil(
+        (60000 - (Date.now() - lanGuiCuoi)) / 1000,
+      );
 
+      if (thoiGianConLai > 0) {
         return res.status(429).json({
           message: `Vui lòng chờ ${thoiGianConLai} giây trước khi gửi lại OTP!`,
         });
       }
     }
 
-    // 4. Tạo OTP 6 chữ số
+    // 4. Kiểm tra OTP_SECRET
+    if (!process.env.OTP_SECRET) {
+      throw new Error("Chưa cấu hình OTP_SECRET!");
+    }
+
+    // 5. Tạo OTP
     const otp = crypto.randomInt(100000, 1000000).toString();
 
-    // 5. Mã hóa OTP
-    const maOTP = crypto
-      .createHmac("sha256", process.env.OTP_SECRET)
-      .update(`${gmail}:${otp}`)
-      .digest("hex");
+    // 6. Mã hóa OTP
+    const maOTP = hashOTP(gmail, otp);
 
-    // 6. Thiết lập thời hạn OTP: 5 phút
+    // 7. Thiết lập thời hạn 5 phút
     const hetHan = new Date(Date.now() + 5 * 60 * 1000);
 
-    // 7. Lưu OTP vào database
+    // 8. Gửi email bằng Gmail API
+    await guiEmailOTP(gmail, otp);
+
+    // 9. Chỉ lưu OTP sau khi gửi email thành công
     await pool.query(
       `
       INSERT INTO "OTPEmail"
@@ -4446,17 +4497,6 @@ app.post("/api/gui-otp", async (req, res) => {
       [gmail, maOTP, hetHan],
     );
 
-    // 8. Gửi email qua Resend
-    try {
-      await guiEmailOTP(gmail, otp);
-    } catch (mailError) {
-      // Nếu gửi email thất bại thì xóa OTP
-      await pool.query(`DELETE FROM "OTPEmail" WHERE "Gmail" = $1`, [gmail]);
-
-      throw mailError;
-    }
-
-    // 9. Trả kết quả
     return res.json({
       message: "Mã OTP đã được gửi đến Gmail của bạn!",
     });
@@ -4465,7 +4505,7 @@ app.post("/api/gui-otp", async (req, res) => {
     console.error("CHI TIẾT:", error.stack);
 
     return res.status(500).json({
-      message: error.message || "Không thể gửi email xác minh!",
+      message: "Không thể gửi email xác minh. Vui lòng thử lại!",
     });
   }
 });
