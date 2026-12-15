@@ -41,6 +41,37 @@
           </label>
 
           <label class="field">
+            <span class="field-label">Gmail</span>
+            <input
+              type="email"
+              id="gmail"
+              name="gmail"
+              placeholder="example@gmail.com"
+              autocomplete="email"
+              required
+            />
+          </label>
+
+          <div class="field">
+            <span class="field-label">Mã xác minh Gmail</span>
+            <div class="password-wrap">
+              <input
+                type="text"
+                id="otp"
+                name="otp"
+                placeholder="Nhập mã OTP 6 chữ số"
+                inputmode="numeric"
+                maxlength="6"
+                required
+              />
+              <button type="button" class="toggle-pass" id="sendOtp">
+                Gửi mã
+              </button>
+            </div>
+            <span class="field-error" id="otpMessage"></span>
+          </div>
+
+          <label class="field">
             <span class="field-label">Mật khẩu</span>
             <div class="password-wrap">
               <input
@@ -88,12 +119,12 @@
           <div class="form-row form-row-single">
             <label class="remember">
               <input type="checkbox" name="agree" required />
-              <span
-                >Tôi đồng ý với
-                <a href="./dieukhoan.html" class="forgot"
-                  >Điều khoản sử dụng</a
-                ></span
-              >
+              <span>
+                Tôi đồng ý với
+                <a href="./dieukhoan.html" class="forgot">
+                  Điều khoản sử dụng
+                </a>
+              </span>
             </label>
           </div>
 

@@ -4,6 +4,24 @@ const session = require("express-session");
 const path = require("path");
 const { pool } = require("./db");
 
+const nodemailer = require("nodemailer");
+const crypto = require("crypto");
+
+const mailTransporter = nodemailer.createTransport({
+  service: "gmail",
+  auth: {
+    user: process.env.EMAIL_USER,
+    pass: process.env.EMAIL_PASS,
+  },
+});
+
+function hashOTP(gmail, otp) {
+  return crypto
+    .createHmac("sha256", process.env.OTP_SECRET)
+    .update(`${gmail}:${otp}`)
+    .digest("hex");
+}
+
 const app = express();
 
 app.use(express.static(path.join(__dirname, "../..")));
@@ -1309,57 +1327,180 @@ QUY TẮC TÌM KIẾM SUẤT CHIẾU THEO NGÀY VÀ THÁNG:
 //fu
 
 app.post("/api/dangky", async (req, res) => {
-  try {
-    const { HoTen, SoDienThoai, MatKhau } = req.body;
+  const client = await pool.connect();
 
-    if (!HoTen || !SoDienThoai || !MatKhau) {
+  try {
+    const { HoTen, SoDienThoai, Gmail, MatKhau, OTP } = req.body;
+
+    const gmail = String(Gmail || "")
+      .trim()
+      .toLowerCase();
+    const otp = String(OTP || "").trim();
+
+    if (!HoTen || !SoDienThoai || !gmail || !MatKhau || !otp) {
       return res.status(400).json({
         message: "Vui lòng nhập đầy đủ thông tin!",
       });
     }
 
-    const checkAccount = await pool.query(
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(gmail)) {
+      return res.status(400).json({
+        message: "Gmail không hợp lệ!",
+      });
+    }
+
+    if (!/^\d{6}$/.test(otp)) {
+      return res.status(400).json({
+        message: "Mã OTP phải gồm 6 chữ số!",
+      });
+    }
+
+    if (MatKhau.length < 6) {
+      return res.status(400).json({
+        message: "Mật khẩu phải có ít nhất 6 ký tự!",
+      });
+    }
+
+    await client.query("BEGIN");
+
+    // Khóa dòng OTP để tránh hai yêu cầu đăng ký sử dụng cùng mã
+    const otpResult = await client.query(
       `
       SELECT *
+      FROM "OTPEmail"
+      WHERE "Gmail" = $1
+      FOR UPDATE
+      `,
+      [gmail],
+    );
+
+    if (otpResult.rows.length === 0) {
+      await client.query("ROLLBACK");
+
+      return res.status(400).json({
+        message: "Bạn chưa yêu cầu mã OTP hoặc mã đã bị xóa!",
+      });
+    }
+
+    const otpData = otpResult.rows[0];
+
+    if (new Date(otpData.HetHan).getTime() < Date.now()) {
+      await client.query(`DELETE FROM "OTPEmail" WHERE "Gmail" = $1`, [gmail]);
+
+      await client.query("COMMIT");
+
+      return res.status(400).json({
+        message: "Mã OTP đã hết hạn. Vui lòng gửi mã mới!",
+      });
+    }
+
+    if (otpData.SoLanNhapSai >= 5) {
+      await client.query("COMMIT");
+
+      return res.status(429).json({
+        message: "Bạn đã nhập sai OTP quá nhiều lần. Vui lòng gửi mã mới!",
+      });
+    }
+
+    const inputHash = hashOTP(gmail, otp);
+
+    const hashMatches = crypto.timingSafeEqual(
+      Buffer.from(inputHash, "hex"),
+      Buffer.from(otpData.MaOTP, "hex"),
+    );
+
+    if (!hashMatches) {
+      await client.query(
+        `
+        UPDATE "OTPEmail"
+        SET "SoLanNhapSai" = "SoLanNhapSai" + 1
+        WHERE "Gmail" = $1
+        `,
+        [gmail],
+      );
+
+      await client.query("COMMIT");
+
+      return res.status(400).json({
+        message: "Mã OTP không chính xác!",
+      });
+    }
+
+    // Kiểm tra số điện thoại đã tồn tại chưa
+    const checkPhone = await client.query(
+      `
+      SELECT 1
       FROM "TaiKhoan"
       WHERE "SoDienThoai" = $1
       `,
       [SoDienThoai],
     );
 
-    if (checkAccount.rows.length > 0) {
+    if (checkPhone.rows.length > 0) {
+      await client.query("ROLLBACK");
+
       return res.status(400).json({
         message: "Số điện thoại đã tồn tại!",
       });
     }
-    await pool.query(
+
+    // Kiểm tra Gmail đã tồn tại chưa
+    const checkGmail = await client.query(
+      `
+      SELECT 1
+      FROM "TaiKhoan"
+      WHERE LOWER("Gmail") = $1
+      `,
+      [gmail],
+    );
+
+    if (checkGmail.rows.length > 0) {
+      await client.query("ROLLBACK");
+
+      return res.status(400).json({
+        message: "Gmail đã được sử dụng!",
+      });
+    }
+
+    // Tạo tài khoản sau khi OTP hợp lệ
+    await client.query(
       `
       INSERT INTO "TaiKhoan"
       (
         "HoTen",
         "SoDienThoai",
+        "Gmail",
         "MatKhau"
       )
-      VALUES ($1, $2, $3)
+      VALUES ($1, $2, $3, $4)
       `,
-      [HoTen, SoDienThoai, MatKhau],
+      [HoTen.trim(), SoDienThoai.trim(), gmail, MatKhau],
     );
 
-    res.json({
+    // OTP chỉ được sử dụng một lần
+    await client.query(`DELETE FROM "OTPEmail" WHERE "Gmail" = $1`, [gmail]);
+
+    await client.query("COMMIT");
+
+    return res.json({
       message: "Đăng ký thành công!",
     });
   } catch (error) {
+    await client.query("ROLLBACK");
+
     console.error("LỖI ĐĂNG KÝ:", error);
+
     if (error.code === "23505") {
       return res.status(400).json({
-        message: "Số điện thoại đã tồn tại!",
+        message: "Số điện thoại hoặc Gmail đã tồn tại!",
       });
     }
 
-    res.status(500).json({
+    return res.status(500).json({
       message: "Đăng ký thất bại!",
-      error: error.message,
     });
+  } finally {
+    client.release();
   }
 });
 
@@ -4199,6 +4340,109 @@ app.post("/api/doimk", async (req, res) => {
   } catch (error) {
     console.log(error);
     return res.json({ success: false });
+  }
+});
+
+app.post("/api/gui-otp", async (req, res) => {
+  try {
+    const Gmail = String(req.body.Gmail || "")
+      .trim()
+      .toLowerCase();
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(Gmail)) {
+      return res.status(400).json({
+        message: "Địa chỉ Gmail không hợp lệ!",
+      });
+    }
+
+    // Kiểm tra Gmail đã được tài khoản khác sử dụng chưa
+    const checkGmail = await pool.query(
+      `
+      SELECT 1
+      FROM "TaiKhoan"
+      WHERE LOWER("Gmail") = $1
+      `,
+      [Gmail],
+    );
+
+    if (checkGmail.rows.length > 0) {
+      return res.status(400).json({
+        message: "Gmail này đã được sử dụng!",
+      });
+    }
+
+    // Kiểm tra thời gian gửi lại mã
+    const oldOTP = await pool.query(
+      `
+      SELECT "LanGuiCuoi"
+      FROM "OTPEmail"
+      WHERE "Gmail" = $1
+      `,
+      [Gmail],
+    );
+
+    if (oldOTP.rows.length > 0) {
+      const lastSent = new Date(oldOTP.rows[0].LanGuiCuoi);
+      const secondsPassed = (Date.now() - lastSent.getTime()) / 1000;
+
+      if (secondsPassed < 60) {
+        return res.status(429).json({
+          message: `Vui lòng đợi ${Math.ceil(60 - secondsPassed)} giây để gửi lại mã!`,
+        });
+      }
+    }
+
+    const otp = crypto.randomInt(100000, 1000000).toString();
+    const otpHash = hashOTP(Gmail, otp);
+
+    const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
+
+    // Lưu OTP đã băm
+    await pool.query(
+      `
+      INSERT INTO "OTPEmail"
+      ("Gmail", "MaOTP", "HetHan", "SoLanNhapSai", "LanGuiCuoi")
+      VALUES ($1, $2, $3, 0, NOW())
+      ON CONFLICT ("Gmail")
+      DO UPDATE SET
+        "MaOTP" = EXCLUDED."MaOTP",
+        "HetHan" = EXCLUDED."HetHan",
+        "SoLanNhapSai" = 0,
+        "LanGuiCuoi" = NOW()
+      `,
+      [Gmail, otpHash, expiresAt],
+    );
+
+    try {
+      await mailTransporter.sendMail({
+        from: `"QUANGIT" <${process.env.EMAIL_USER}>`,
+        to: Gmail,
+        subject: "Mã xác minh đăng ký tài khoản",
+        text: `Mã xác minh của bạn là: ${otp}. Mã có hiệu lực trong 5 phút. Không chia sẻ mã này với bất kỳ ai.`,
+        html: `
+          <div style="font-family:Arial,sans-serif;max-width:500px;margin:auto;padding:20px">
+            <h2>Xác minh tài khoản QUANGIT</h2>
+            <p>Mã xác minh Gmail của bạn là:</p>
+            <h1 style="letter-spacing:8px;color:#2563eb">${otp}</h1>
+            <p>Mã có hiệu lực trong <b>5 phút</b>.</p>
+            <p>Nếu bạn không thực hiện đăng ký, hãy bỏ qua email này.</p>
+          </div>
+        `,
+      });
+    } catch (mailError) {
+      await pool.query(`DELETE FROM "OTPEmail" WHERE "Gmail" = $1`, [Gmail]);
+      throw mailError;
+    }
+
+    return res.json({
+      message: "Mã OTP đã được gửi đến Gmail của bạn!",
+    });
+  } catch (error) {
+    console.error("LỖI GỬI OTP:", error);
+
+    return res.status(500).json({
+      message: "Không thể gửi email xác minh. Vui lòng thử lại!",
+    });
   }
 });
 
